@@ -7,14 +7,18 @@
     "session_key": 11428,
     "date_start": "2026-11-29T16:00:00+00:00"
   },
-  "created": "2026-11-20T18:28:47+00:00",
-  "method": "Recency-weighted frequencies over full-distance runners in earlier editions; practice data not available yet.",
+  "created": "2026-11-28T16:02:55+00:00",
+  "method": "History prior (recency-weighted strategy frequencies) blended 30% with a race simulation that uses this year's practice long-run tyre degradation, the previous edition's compound pace and pit loss.",
   "scenario": "dry",
-  "uses_practice": false,
+  "uses_practice": true,
   "practice_status": {
-    "state": "not_run",
-    "sessions_run": [],
-    "dry_long_runs": 0,
+    "state": "used",
+    "sessions_run": [
+      "Practice 1",
+      "Practice 2",
+      "Practice 3"
+    ],
+    "dry_long_runs": 53,
     "wet_stints": 0
   },
   "practice_weight": 0.3,
@@ -32,7 +36,7 @@
     "this_circuit_brier": {
       "0.0": 1.073,
       "0.3": 0.715,
-      "0.6": 0.662
+      "0.6": 0.66
     },
     "pooled_over": [
       {
@@ -62,7 +66,89 @@
     ],
     "rule": "lowest mean stop-count Brier score across every circuit's backtests"
   },
-  "practice": null,
+  "practice": {
+    "stop_probabilities": {
+      "1": 0.0,
+      "2": 1.0
+    },
+    "top_sequences": [
+      {
+        "sequence": "M-M-H",
+        "probability": 0.333
+      },
+      {
+        "sequence": "M-H-M",
+        "probability": 0.333
+      },
+      {
+        "sequence": "H-M-M",
+        "probability": 0.333
+      },
+      {
+        "sequence": "S-M-M",
+        "probability": 0.0
+      },
+      {
+        "sequence": "M-S-M",
+        "probability": 0.0
+      }
+    ],
+    "first_stop_window": {
+      "from": 14,
+      "median": 20,
+      "to": 23
+    },
+    "best_plan": {
+      "sequence": "M-M-H",
+      "stops": [
+        22,
+        44
+      ]
+    },
+    "inputs": {
+      "long_runs": 53,
+      "long_run_laps": 391,
+      "practice_degradation": {
+        "S": {
+          "slope": 1.2121,
+          "laps": 117
+        },
+        "M": {
+          "slope": 0.2926,
+          "laps": 240
+        },
+        "H": {
+          "slope": 0.4614,
+          "laps": 34
+        }
+      },
+      "pace_used": {
+        "S": {
+          "offset": -0.7,
+          "slope": 1.2121
+        },
+        "M": {
+          "offset": -0.35,
+          "slope": 0.2926
+        },
+        "H": {
+          "offset": 0.0,
+          "slope": 0.4614
+        }
+      },
+      "pit_loss": 28.93,
+      "tyre_life": {
+        "S": 25,
+        "M": 35,
+        "H": 45
+      },
+      "previous_longest_stint": {
+        "S": 7,
+        "M": 25,
+        "H": 25
+      }
+    }
+  },
   "history": [
     {
       "year": 2023,
@@ -89,36 +175,37 @@
   "prediction": {
     "most_likely_stops": 2,
     "stop_probabilities": {
-      "2": 0.444,
-      "3": 0.412,
-      "4": 0.143
+      "1": 0.0,
+      "2": 0.611,
+      "3": 0.288,
+      "4": 0.1
     },
     "top_sequences": [
       {
         "sequence": "M-M-H",
-        "probability": 0.306
-      },
-      {
-        "sequence": "M-H-H-H",
-        "probability": 0.156
-      },
-      {
-        "sequence": "M-H-H-H-H",
-        "probability": 0.067
-      },
-      {
-        "sequence": "M-M-H-M",
-        "probability": 0.059
+        "probability": 0.314
       },
       {
         "sequence": "H-M-M",
-        "probability": 0.056
+        "probability": 0.139
+      },
+      {
+        "sequence": "M-H-H-H",
+        "probability": 0.109
+      },
+      {
+        "sequence": "M-H-M",
+        "probability": 0.1
+      },
+      {
+        "sequence": "M-H-H-H-H",
+        "probability": 0.047
       }
     ],
     "first_stop_window": {
-      "from": 7,
-      "median": 9,
-      "to": 34
+      "from": 9,
+      "median": 12,
+      "to": 31
     }
   },
   "backtests": [
@@ -172,7 +259,7 @@
           "top_sequence_hit_rate": 0.0,
           "first_stop_in_window": 0.133,
           "first_stop_mae_laps": 8.87,
-          "stop_count_brier": 1.0,
+          "stop_count_brier": 0.996,
           "actual_stop_counts": {
             "3": 9,
             "4": 6
@@ -256,7 +343,7 @@
           "stop_count_hit_rate": 0.111,
           "top_sequence_hit_rate": 0.0,
           "first_stop_in_window": 0.111,
-          "first_stop_mae_laps": 22.0,
+          "first_stop_mae_laps": 21.0,
           "stop_count_brier": 0.736,
           "actual_stop_counts": {
             "2": 16,
@@ -273,9 +360,9 @@
         "0.6": {
           "drivers": 18,
           "stop_count_hit_rate": 0.889,
-          "top_sequence_hit_rate": 0.0,
-          "first_stop_in_window": 0.111,
-          "first_stop_mae_laps": 20.0,
+          "top_sequence_hit_rate": 0.611,
+          "first_stop_in_window": 0.167,
+          "first_stop_mae_laps": 18.0,
           "stop_count_brier": 0.325,
           "actual_stop_counts": {
             "2": 16,
@@ -314,7 +401,7 @@
         "stop_count_hit_rate": 0.111,
         "top_sequence_hit_rate": 0.0,
         "first_stop_in_window": 0.111,
-        "first_stop_mae_laps": 22.0,
+        "first_stop_mae_laps": 21.0,
         "stop_count_brier": 0.736,
         "actual_stop_counts": {
           "2": 16,
@@ -367,7 +454,7 @@
       "stop_count_hit_rate": 0.111,
       "top_sequence_hit_rate": 0.0,
       "first_stop_in_window": 0.111,
-      "first_stop_mae_laps": 22.0,
+      "first_stop_mae_laps": 21.0,
       "stop_count_brier": 0.736,
       "actual_stop_counts": {
         "2": 16,

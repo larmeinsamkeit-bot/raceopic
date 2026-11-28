@@ -147,6 +147,14 @@ class Forecast(unittest.TestCase):
         mixed = P.blend(history, practice, .3)
         self.assertAlmostEqual(sum(mixed["stop_probabilities"].values()), 1, places=2)
 
+    def test_implausible_race_fit_offsets_are_rejected(self):
+        # Qatar 2025's soft fit: 38 laps extrapolated to "239 s a lap faster than the hard".
+        self.assertFalse(P.plausible_offset("SOFT", {"offset": -238.8, "slope": -2.5, "laps": 38}, 0.))
+        self.assertFalse(P.plausible_offset("MEDIUM", {"offset": -23.6, "slope": -.1, "laps": 587}, 0.))
+        self.assertFalse(P.plausible_offset("SOFT", {"offset": -.6, "slope": .1, "laps": 40}, 0.))
+        self.assertTrue(P.plausible_offset("SOFT", {"offset": -.7, "slope": .1, "laps": 240}, 0.))
+        self.assertTrue(P.plausible_offset("MEDIUM", {"offset": -.35, "slope": .05, "laps": 400}, 0.))
+
     def test_degradation_is_fuel_corrected(self):
         # Lap times flat on fuel-corrected terms: raw times fall by the fuel gain each lap.
         laps = [(age, 10 + age, 90 - P.FUEL_PER_LAP * age) for age in range(8)]
