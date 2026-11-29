@@ -112,6 +112,11 @@ COMPOUNDS = ("SOFT", "MEDIUM", "HARD")
 # Longest stint the simulation allows per compound. Generic on purpose: taking last year's longest
 # stints made the model copy last year's strategy, which backtested worse than history alone.
 TYRE_LIFE = {"SOFT": 25, "MEDIUM": 35, "HARD": 45}
+# A compound's fresh-tyre pace relative to the hard, per lap, that a race fit may give before it is
+# treated as an artefact. Fits on a few dozen laps of a short, late stint extrapolate to age 0 badly
+# (Qatar 2025: soft "239 s faster"); Pirelli's adjacent compounds are a few tenths to a second apart.
+OFFSET_RANGE = {"SOFT": (-2.0, .3), "MEDIUM": (-1.2, .3), "HARD": (0., 0.)}
+MIN_FIT_LAPS = 100
 WEIGHTS = (0., .3, .6)  # practice shares tried in the backtest; the best mean Brier score is used
 SHORT = {"SOFT": "S", "MEDIUM": "M", "HARD": "H"}
 
@@ -304,6 +309,12 @@ def plans_to_prediction(plans, laps):
     }
 
 
+def plausible_offset(compound, fit, hard_offset):
+    """Whether a race fit's offset for a compound is believable enough to simulate with."""
+    low, high = OFFSET_RANGE[compound]
+    return fit.get("laps", MIN_FIT_LAPS) >= MIN_FIT_LAPS and low <= fit["offset"] - hard_offset <= high
+
+
 def practice_model(cache, year, circuit, laps, prior_session):
     """Simulated prediction from practice degradation, or None when practice has no usable long runs."""
     runs = practice_runs(cache, year, circuit)
@@ -314,8 +325,11 @@ def practice_model(cache, year, circuit, laps, prior_session):
     pace = {}
     hard = prior["compounds"].get("HARD", {"offset": 0., "slope": .03})
     for i, compound in enumerate(COMPOUNDS):  # SOFT, MEDIUM, HARD
-        base = prior["compounds"].get(compound, {"offset": hard["offset"] - PACE_STEP * (2 - i),
-                                                 "slope": hard["slope"] * (1.6 if i == 0 else 1.3 if i == 1 else 1)})
+        default = {"offset": hard["offset"] - PACE_STEP * (2 - i),
+                   "slope": hard["slope"] * (1.6 if i == 0 else 1.3 if i == 1 else 1)}
+        base = prior["compounds"].get(compound, default)
+        if not plausible_offset(compound, base, hard["offset"]):
+            base = {**base, "offset": default["offset"]}
         slope = base["slope"]
         if compound in measured and measured[compound]["laps"] >= 15:
             slope = measured[compound]["slope"]  # this year's tyres and track, when the sample is big enough
