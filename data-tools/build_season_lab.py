@@ -171,10 +171,16 @@ def season_data(cache, dist, rounds, laps_per_driver=4):
     def process(round_data):
         round_no = round_data["round"]
         event = known[round_no]
-        quali = next(s for s in event["sessions"] if s["kind"] == "qualifying" and s["has_telemetry"])
+        # F1Archive publishes qualifying telemetry some days after a race, and the race archive can
+        # lag too: skip the round for now, so the next refresh builds it instead of failing them all.
+        quali = next((s for s in event["sessions"] if s["kind"] == "qualifying" and s["has_telemetry"]), None)
+        if quali is None:
+            print(f"R{round_no:02}: qualifying telemetry not published yet, skipped", flush=True)
+            return
         records = [item for item in archive if item["date"] == round_data["date"]]
         if len(records) != 1:
-            raise ValueError(f"No unique race archive for round {round_no}")
+            print(f"R{round_no:02}: {len(records)} race archives for {round_data['date']}, skipped", flush=True)
+            return
         source = read(dist / "season-2026" / f"{records[0]['key']}.json")
         source["race"] = source["session"]
         source["quali"] = {"session_key": quali["key"]}
