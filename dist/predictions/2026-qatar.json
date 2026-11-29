@@ -481,5 +481,25 @@
   "notes_zh": [
     "卡塔尔 2023 年因轮胎安全限制每套胎最多 18 圈，2025 年也设有单套胎圈数上限，两者都迫使车队多停站，因此历史数据偏向更多停站。"
   ],
-  "result": null
+  "result": {
+    "scored": "2026-11-29T20:01:30+00:00",
+    "laps": 57,
+    "conditions": "dry",
+    "counts_toward_record": true,
+    "drivers": 19,
+    "stop_count_hit_rate": 1.0,
+    "top_sequence_hit_rate": 0.053,
+    "first_stop_in_window": 1.0,
+    "first_stop_mae_laps": 3.11,
+    "stop_count_brier": 0.244,
+    "actual_stop_counts": {
+      "2": 19
+    },
+    "actual_sequences": {
+      "M-H-H": 11,
+      "M-H-M": 5,
+      "H-H-M": 2,
+      "M-M-H": 1
+    }
+  }
 }

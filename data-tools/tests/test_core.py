@@ -155,6 +155,11 @@ class Forecast(unittest.TestCase):
         self.assertTrue(P.plausible_offset("SOFT", {"offset": -.7, "slope": .1, "laps": 240}, 0.))
         self.assertTrue(P.plausible_offset("MEDIUM", {"offset": -.35, "slope": .05, "laps": 400}, 0.))
 
+    def test_race_distance_ignores_a_stray_lap(self):
+        laps = [{"driver_number": d, "lap_number": n} for d, last in ((1, 57), (12, 58), (16, 57), (44, 56))
+                for n in range(1, last + 1)]
+        self.assertEqual(P.race_distance(laps), 57)
+
     def test_degradation_is_fuel_corrected(self):
         # Lap times flat on fuel-corrected terms: raw times fall by the fuel gain each lap.
         laps = [(age, 10 + age, 90 - P.FUEL_PER_LAP * age) for age in range(8)]

@@ -26,11 +26,21 @@ def race_session(cache, year, circuit):
     return sessions[0] if sessions else None
 
 
+def race_distance(laps):
+    """Laps in the race: the furthest lap at least three cars reached. A stray timing row past the
+    flag (Qatar 2026 lists a lap 58 for one car in a 57-lap race) does not lengthen it."""
+    furthest = {}
+    for lap in laps:
+        furthest[lap["driver_number"]] = max(furthest.get(lap["driver_number"], 0), lap["lap_number"])
+    reached = sorted(furthest.values(), reverse=True)
+    return reached[2] if len(reached) >= 3 else (reached[0] if reached else 0)
+
+
 def strategies(cache, session_key):
     """Return {driver_number: {"stops", "sequence", "first_stop", "laps"}} for full-distance runners."""
     stints = fetch(cache, "stints", {"session_key": session_key})
     laps = fetch(cache, "laps", {"session_key": session_key})
-    total = max((lap["lap_number"] for lap in laps), default=0)
+    total = race_distance(laps)
     by_driver = {}
     for stint in sorted(stints, key=lambda s: (s["driver_number"], s["stint_number"])):
         by_driver.setdefault(stint["driver_number"], []).append(stint)
