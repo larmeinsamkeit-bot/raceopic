@@ -7,14 +7,18 @@
     "session_key": 11436,
     "date_start": "2026-12-06T13:00:00+00:00"
   },
-  "created": "2026-11-20T18:29:01+00:00",
-  "method": "Recency-weighted frequencies over full-distance runners in earlier editions; practice data not available yet.",
+  "created": "2026-12-05T13:01:48+00:00",
+  "method": "History prior (recency-weighted strategy frequencies) blended 30% with a race simulation that uses this year's practice long-run tyre degradation, the previous edition's compound pace and pit loss.",
   "scenario": "dry",
-  "uses_practice": false,
+  "uses_practice": true,
   "practice_status": {
-    "state": "not_run",
-    "sessions_run": [],
-    "dry_long_runs": 0,
+    "state": "used",
+    "sessions_run": [
+      "Practice 1",
+      "Practice 2",
+      "Practice 3"
+    ],
+    "dry_long_runs": 58,
     "wet_stints": 0
   },
   "practice_weight": 0.3,
@@ -26,13 +30,13 @@
     ],
     "mean_brier": {
       "0.0": 0.887,
-      "0.3": 0.771,
-      "0.6": 0.834
+      "0.3": 0.769,
+      "0.6": 0.83
     },
     "this_circuit_brier": {
       "0.0": 0.823,
-      "0.3": 0.938,
-      "0.6": 1.106
+      "0.3": 0.932,
+      "0.6": 1.095
     },
     "pooled_over": [
       {
@@ -62,12 +66,94 @@
     ],
     "rule": "lowest mean stop-count Brier score across every circuit's backtests"
   },
-  "practice": null,
+  "practice": {
+    "stop_probabilities": {
+      "1": 0.0,
+      "2": 1.0
+    },
+    "top_sequences": [
+      {
+        "sequence": "S-S-M",
+        "probability": 0.333
+      },
+      {
+        "sequence": "S-M-S",
+        "probability": 0.333
+      },
+      {
+        "sequence": "M-S-S",
+        "probability": 0.333
+      },
+      {
+        "sequence": "S-S-H",
+        "probability": 0.0
+      },
+      {
+        "sequence": "S-H-S",
+        "probability": 0.0
+      }
+    ],
+    "first_stop_window": {
+      "from": 15,
+      "median": 21,
+      "to": 23
+    },
+    "best_plan": {
+      "sequence": "S-S-M",
+      "stops": [
+        22,
+        45
+      ]
+    },
+    "inputs": {
+      "long_runs": 58,
+      "long_run_laps": 421,
+      "practice_degradation": {
+        "S": {
+          "slope": 0.335,
+          "laps": 202
+        },
+        "M": {
+          "slope": 0.5443,
+          "laps": 150
+        },
+        "H": {
+          "slope": 0.8659,
+          "laps": 69
+        }
+      },
+      "pace_used": {
+        "S": {
+          "offset": -0.7,
+          "slope": 0.335
+        },
+        "M": {
+          "offset": -0.35,
+          "slope": 0.5443
+        },
+        "H": {
+          "offset": 0.0,
+          "slope": 0.8659
+        }
+      },
+      "pit_loss": 21.8,
+      "tyre_life": {
+        "S": 25,
+        "M": 35,
+        "H": 45
+      },
+      "previous_longest_stint": {
+        "M": 25,
+        "H": 43,
+        "S": 8
+      }
+    }
+  },
   "history": [
     {
       "year": 2023,
       "session_key": 9197,
-      "laps": 59,
+      "laps": 58,
       "drivers": 20,
       "weight": 1
     },
@@ -87,38 +173,38 @@
     }
   ],
   "prediction": {
-    "most_likely_stops": 1,
+    "most_likely_stops": 2,
     "stop_probabilities": {
-      "1": 0.566,
-      "2": 0.395,
-      "3": 0.02,
-      "4": 0.02
+      "1": 0.396,
+      "2": 0.577,
+      "3": 0.014,
+      "4": 0.014
     },
     "top_sequences": [
       {
         "sequence": "M-H",
-        "probability": 0.438
+        "probability": 0.307
       },
       {
         "sequence": "M-H-H",
-        "probability": 0.22
+        "probability": 0.154
       },
       {
-        "sequence": "H-M",
-        "probability": 0.128
+        "sequence": "S-S-M",
+        "probability": 0.1
       },
       {
-        "sequence": "M-H-M",
-        "probability": 0.083
+        "sequence": "S-M-S",
+        "probability": 0.1
       },
       {
-        "sequence": "S-H-M",
-        "probability": 0.075
+        "sequence": "M-S-S",
+        "probability": 0.1
       }
     ],
     "first_stop_window": {
-      "from": 13,
-      "median": 16,
+      "from": 14,
+      "median": 18,
       "to": 23
     }
   },
@@ -156,7 +242,7 @@
           "top_sequence_hit_rate": 0.235,
           "first_stop_in_window": 0.471,
           "first_stop_mae_laps": 7.06,
-          "stop_count_brier": 1.255,
+          "stop_count_brier": 1.243,
           "actual_stop_counts": {
             "1": 11,
             "2": 4,
@@ -177,7 +263,7 @@
           "top_sequence_hit_rate": 0.235,
           "first_stop_in_window": 0.706,
           "first_stop_mae_laps": 7.0,
-          "stop_count_brier": 1.365,
+          "stop_count_brier": 1.342,
           "actual_stop_counts": {
             "1": 11,
             "2": 4,
@@ -220,7 +306,7 @@
         "top_sequence_hit_rate": 0.235,
         "first_stop_in_window": 0.471,
         "first_stop_mae_laps": 7.06,
-        "stop_count_brier": 1.255,
+        "stop_count_brier": 1.243,
         "actual_stop_counts": {
           "1": 11,
           "2": 4,
@@ -285,8 +371,8 @@
           "drivers": 20,
           "stop_count_hit_rate": 0.35,
           "top_sequence_hit_rate": 0.0,
-          "first_stop_in_window": 0.65,
-          "first_stop_mae_laps": 7.9,
+          "first_stop_in_window": 0.6,
+          "first_stop_mae_laps": 7.5,
           "stop_count_brier": 0.847,
           "actual_stop_counts": {
             "1": 13,
@@ -399,8 +485,11 @@
     "The forecast assumes a dry race: none of the earlier editions was wet, so there is no history to forecast a wet strategy from. A wet or mixed race is scored but left out of the season record.",
     "Pit loss uses the median pit-lane time of the previous edition.",
     "Las Vegas track evolution is strong: practice long runs often get faster with tyre age, so degradation is floored and the simulation mostly weighs pit loss against tyre life.",
-    "Only a few editions can be backtested; the chosen weight is a small-sample choice."
+    "Only a few editions can be backtested; the chosen weight is a small-sample choice.",
+    "Practice long runs this weekend show the hard wearing fastest (0.87 s/lap) and the soft slowest (0.34 s/lap), the reverse of the usual order and likely a sampling effect of which teams ran which compound; that pushes the practice model to two-stop soft plans. In the 2025 backtest at this circuit, adding practice made the stop-count forecast worse."
   ],
-  "notes_zh": [],
+  "notes_zh": [
+    "本周末练习赛长距离显示硬胎衰退最快（每圈 0.87 秒）、软胎最慢（0.34 秒），与常见顺序相反，可能是不同车队使用不同配方造成的抽样偏差；这使练习赛模型偏向两停软胎策略。2025 年在本赛道的回测中，加入练习赛数据反而让停站次数预测变差。"
+  ],
   "result": null
 }
