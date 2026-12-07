@@ -45,13 +45,26 @@ Honest reading: two editions are not enough to claim the practice model is bette
 
 The weight is chosen once, over all six backtests pooled across the three circuits (Las Vegas, Qatar, Abu Dhabi × 2024–2025), not per circuit: with two editions each, a per-circuit choice mostly fits luck (it had picked 30%, 60% and 0%). Pooled, 30% practice wins with a mean Brier score of 0.771 against 0.887 for history alone and 0.834 for 60%.
 
-| Race (2026) | Start | Practice weight | Forecast (history so far) |
-|---|---|---:|---|
-| [Las Vegas](dist/predictions/2026-las-vegas.json) | 22 Nov | 30% | 1 stop (49.5%), M→H |
-| [Qatar](dist/predictions/2026-qatar.json) | 29 Nov | 30% | 2 stops (44.4%), M→M→H |
-| [Abu Dhabi](dist/predictions/2026-abu-dhabi.json) | 6 Dec | 30% | 1 stop (56.6%), M→H |
+### 2026 season record
 
-Las Vegas FP1 and FP2 in 2026 were wet (intermediates and wets only), so there were no dry long runs and its forecast stays on history; the forecast file records this as `practice_status`. Each forecast is regenerated once that weekend's practice has run and committed before the race; the season page keeps a record table that fills in as races are scored. Qatar's history is distorted by tyre-life limits imposed for safety in 2023 and 2025, which forced extra stops.
+All three forecasts were committed before lights out, each after that weekend's practice, and scored after the race on the cars that ran the full distance (19 at each race).
+
+| Race (2026) | Forecast | First-stop window | Stop count correct | First stop in window | First-stop error | Brier | Compound order correct |
+|---|---|---|---:|---:|---:|---:|---:|
+| [Las Vegas](dist/predictions/2026-las-vegas.json) | 1 stop (63.8%), M→H | L12–L25 | 84.2% | 100% | 0.3 laps | 0.340 | 0% |
+| [Qatar](dist/predictions/2026-qatar.json) | 2 stops (61.1%), M→M→H | L9–L31 | 100% | 100% | 3.1 laps | 0.244 | 5.3% |
+| [Abu Dhabi](dist/predictions/2026-abu-dhabi.json) | 2 stops (57.7%), M→H | L14–L23 | 78.9% | 84.2% | 4.2 laps | 0.412 | 0% |
+| **Season** | | | **87.7%** | **94.7%** | | **0.332** | |
+
+Honest reading:
+
+- **The stop count and timing held up; the compound order did not.** Across the three races the top compound sequence was right for 1 driver in 57. History kept favouring mediums and hards, while 2026 races ran on softs and mediums (no hard was used at Las Vegas, and most of Abu Dhabi ran S→M→S).
+- **Las Vegas was helped by a safety car.** It came out on lap 19 and nearly every car stopped on laps 19–20, at the window's median; that score says little about the model.
+- **Practice data earned its weight at Abu Dhabi.** Its long runs looked suspect (the hard appeared to wear fastest), and the 2025 backtest there had been worse with practice; yet practice moved the forecast from one stop to two, and 15 of 19 cars stopped twice.
+- **Wide windows flatter the hit rate.** Qatar's window spanned 23 laps.
+- **Three races is a small sample.** The pooled backtest Brier of 0.771 is not directly comparable, since backtests ran without this year's tyre allocation.
+
+Scoring sources: Qatar was scored from OpenF1 stints. OpenF1's Abu Dhabi stints stayed incomplete (15 drivers' first stints carried no compound), so Abu Dhabi was scored from F1Archive race laps (`evaluate --source f1archive`). That path matches OpenF1 exactly on Qatar and agrees with F1Archive's own pit-stop records on every Abu Dhabi car. It also corrected one Las Vegas car (LAW): OpenF1 had him stopping on lap 1, while the pit-stop record shows lap 17. Las Vegas was rescored from F1Archive for that reason; its first stop in window rose from 94.7% to 100%.
 
 ![Forecast panel with the backtest table](docs/forecast.png)
 
@@ -146,13 +159,30 @@ Raceopic 是一个 F1 数据分析网站，回答一个问题：**两位车手�
 - **可分享链接**：网址会记录赛事、车手、排位圈和模式。
 - **2026 赛季**：赛历、每轮后的车手与车队积分、整季队友对决、分类成绩与各站 OpenF1 正赛档案。
 - **中英文界面**：默认跟随浏览器语言，可用 EN / 中文 按钮切换并记住选择。
-- **三站赛前预测**：拉斯维加斯、卡塔尔、阿布扎比。练习赛模型的占比取三条赛道合并的 6 个回测中最好的一个（30%），避免每条赛道只有两届数据时挑到运气。
+- **三站赛前预测**：拉斯维加斯、卡塔尔、阿布扎比。练习赛模型的占比取三条赛道合并的 6 个回测中最好的一个（30%），避免每条赛道只有两届数据时挑到运气。整季三站：停站次数猜对 87.7%，首停落在窗口 94.7%，平均 Brier 0.332；配方顺序几乎全错（57 人次中猜对 1 次）。
 
 ### 赛前策略预测
 
 `data-tools/predict_strategy.py` 在正赛前生成停站次数、配方顺序和首停窗口的预测，并在发车前提交到仓库，提交时间就是盲测证明；赛后用实际轮胎记录打分。
 
-预测混合两个模型：往年同站的策略频率（越近权重越高），以及用本周末练习赛长距离的轮胎衰退、去年正赛的配方速度和进站损失模拟所有一停与两停方案。混合比例由回测自动选择（平均 Brier 分数最低者），目前为练习赛 30%。只有 2024、2025 两届可以回测：练习赛模型改善了 2025 年（一停赛），却拖累了 2024 年（两停赛），样本太少，不能宣称一定更准。拉斯维加斯赛道演进很强，练习赛长距离常常越跑越快，轮胎衰退难以量测。所有回测结果都显示在赛季页，11 月 22 日赛后会补上实际准确度。
+预测混合两个模型：往年同站的策略频率（越近权重越高），以及用本周末练习赛长距离的轮胎衰退、去年正赛的配方速度和进站损失模拟所有一停与两停方案。混合比例由回测自动选择（平均 Brier 分数最低者），目前为练习赛 30%。只有 2024、2025 两届可以回测：练习赛模型改善了 2025 年（一停赛），却拖累了 2024 年（两停赛），样本太少，不能宣称一定更准。拉斯维加斯赛道演进很强，练习赛长距离常常越跑越快，轮胎衰退难以量测。所有回测结果都显示在赛季页。
+
+2026 赛季结果（每站计入跑完全程的 19 辆车）：
+
+| 站 | 预测 | 停站次数猜对 | 首停在窗口内 | Brier | 配方顺序猜对 |
+|---|---|---:|---:|---:|---:|
+| 拉斯维加斯 | 一停，M→H | 84.2% | 100% | 0.340 | 0% |
+| 卡塔尔 | 两停，M→M→H | 100% | 100% | 0.244 | 5.3% |
+| 阿布扎比 | 两停，M→H | 78.9% | 84.2% | 0.412 | 0% |
+| **全季** | | **87.7%** | **94.7%** | **0.332** | |
+
+需要注意：
+
+- 拉斯维加斯第 19 圈出安全车，几乎所有车都在第 19–20 圈进站，正好落在窗口中位数。这一站的高分主要是运气。
+- 配方顺序是最弱的一环。往年数据偏向中性胎和硬胎，2026 年的比赛却多用软胎和中性胎。
+- 阿布扎比的练习赛数据看起来可疑，结果却把预测从一停改成两停，猜对了。
+- 阿布扎比的 OpenF1 轮胎记录一直不完整，所以改用 F1Archive 的正赛圈速评分。这个评分方式在卡塔尔与 OpenF1 完全一致，在阿布扎比与 F1Archive 的进站记录逐车吻合。
+- 拉斯维加斯也改用 F1Archive 重新评分：OpenF1 把 LAW 的进站记成第 1 圈，进站记录显示是第 17 圈。
 
 ### 本地运行、更新数据与测试
 

@@ -160,6 +160,28 @@ class Forecast(unittest.TestCase):
                 for n in range(1, last + 1)]
         self.assertEqual(P.race_distance(laps), 57)
 
+    def test_archive_strategies_split_stints_at_out_laps(self):
+        import build_season_lab
+        season = {"events": [{"slug": "x", "sessions": [{"kind": "race", "slug": "race"}]}]}
+
+        def lap(driver, n, compound, out=False):
+            return {"driver": str(driver), "lap": n, "compound": compound, "pit_out_ns": 1 if out else None}
+        laps = ([lap(1, n, "SOFT" if n <= 20 else "MEDIUM", out=n == 21) for n in range(1, 51)]
+                + [lap(2, n, None if n == 5 else "MEDIUM" if n <= 30 else "HARD", out=n == 31) for n in range(1, 51)]
+                + [lap(4, n, "HARD") for n in range(1, 51)]
+                + [lap(3, n, "SOFT") for n in range(1, 11)])  # retired: not counted
+        routes = {"/seasons/2026": season, "/sessions/2026/x/race/laps": laps}
+        original = build_season_lab.get
+        build_season_lab.get = lambda cache, route, **_: routes[route]
+        try:
+            rows, total = P.archive_strategies(None, 2026, "x")
+        finally:
+            build_season_lab.get = original
+        self.assertEqual(total, 50)
+        self.assertEqual(rows[1], {"stops": 1, "sequence": "S-M", "first_stop": 20, "laps": 50})
+        self.assertEqual(rows[2]["sequence"], "M-H")  # one unlabelled lap does not hide the compound
+        self.assertNotIn(3, rows)
+
     def test_degradation_is_fuel_corrected(self):
         # Lap times flat on fuel-corrected terms: raw times fall by the fuel gain each lap.
         laps = [(age, 10 + age, 90 - P.FUEL_PER_LAP * age) for age in range(8)]
