@@ -491,5 +491,27 @@
   "notes_zh": [
     "本周末练习赛长距离显示硬胎衰退最快（每圈 0.87 秒）、软胎最慢（0.34 秒），与常见顺序相反，可能是不同车队使用不同配方造成的抽样偏差；这使练习赛模型偏向两停软胎策略。2025 年在本赛道的回测中，加入练习赛数据反而让停站次数预测变差。"
   ],
-  "result": null
+  "result": {
+    "scored": "2026-12-07T11:37:43+00:00",
+    "laps": 58,
+    "source": "F1Archive",
+    "conditions": "dry",
+    "counts_toward_record": true,
+    "drivers": 19,
+    "stop_count_hit_rate": 0.789,
+    "top_sequence_hit_rate": 0.0,
+    "first_stop_in_window": 0.842,
+    "first_stop_mae_laps": 4.16,
+    "stop_count_brier": 0.412,
+    "actual_stop_counts": {
+      "1": 4,
+      "2": 15
+    },
+    "actual_sequences": {
+      "S-M-S": 12,
+      "S-M": 4,
+      "M-S-S": 2,
+      "M-H-S": 1
+    }
+  }
 }

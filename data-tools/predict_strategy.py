@@ -506,6 +506,34 @@ def predict(args):
     print(json.dumps(forecast["prediction"], indent=2))
 
 
+def archive_strategies(cache, year, slug):
+    """The same rows as strategies(), from F1Archive's race laps: a stint starts on lap 1 and on every
+    out-lap, and takes the compound most of its laps carry (one unlabelled lap does not hide it).
+    Used when OpenF1's stint records for a race stay incomplete."""
+    from build_season_lab import get  # F1Archive client; imported here so OpenF1 scoring needs none of it
+    season = get(cache, f"/seasons/{year}")
+    event = next(e for e in season["events"] if e["slug"] == slug)
+    race = next(s for s in event["sessions"] if s["kind"] == "race")
+    laps = get(cache, f"/sessions/{year}/{slug}/{race['slug']}/laps")
+    total = race_distance([{"driver_number": r["driver"], "lap_number": r["lap"]} for r in laps])
+    by_driver = {}
+    for row in sorted(laps, key=lambda r: (int(r["driver"]), r["lap"])):
+        stints = by_driver.setdefault(int(row["driver"]), [])
+        if not stints or (row["lap"] > 1 and row.get("pit_out_ns") is not None):
+            stints.append({"lap_start": row["lap"], "lap_end": row["lap"], "compounds": Counter()})
+        stints[-1]["lap_end"] = row["lap"]
+        if row.get("compound"):
+            stints[-1]["compounds"][row["compound"].upper()] += 1
+    result = {}
+    for number, stints in by_driver.items():
+        compounds = [COMPOUND.get(s["compounds"].most_common(1)[0][0]) if s["compounds"] else None for s in stints]
+        if not total or stints[-1]["lap_end"] < FULL_DISTANCE * total or None in compounds:
+            continue
+        result[number] = {"stops": len(stints) - 1, "sequence": "-".join(compounds),
+                          "first_stop": stints[0]["lap_end"] if len(stints) > 1 else None, "laps": total}
+    return result, total
+
+
 def race_conditions(rows):
     """'dry', 'mixed' or 'wet' from the tyres the full-distance runners used."""
     wet = sum(any(c in row["sequence"].split("-") for c in ("I", "W")) for row in rows.values())
@@ -517,13 +545,17 @@ def evaluate(args):
     if forecast["race"]["date_start"] and datetime.fromisoformat(forecast["created"]) >= \
             datetime.fromisoformat(forecast["race"]["date_start"]):
         print("Warning: forecast was created after the race started; it is not a blind prediction.")
-    rows, total = strategies(args.cache, forecast["race"]["session_key"])
+    if args.source == "f1archive":
+        rows, total = archive_strategies(args.cache, forecast["race"]["year"], args.archive_event)
+    else:
+        rows, total = strategies(args.cache, forecast["race"]["session_key"])
     if not rows:
         raise SystemExit("No stint data for the race yet.")
     conditions = race_conditions(rows)
     # The forecast assumes a dry race; a wet or mixed one is still scored but kept out of the season record.
     forecast["result"] = {"scored": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                          "laps": total, "conditions": conditions, "counts_toward_record": conditions == "dry",
+                          "laps": total, "source": "F1Archive" if args.source == "f1archive" else "OpenF1",
+                          "conditions": conditions, "counts_toward_record": conditions == "dry",
                           **score(forecast["prediction"], rows)}
     args.output.write_text(json.dumps(forecast, ensure_ascii=False, indent=2) + "\n")
     write_index(args.output.parent)
@@ -539,6 +571,9 @@ if __name__ == "__main__":
     parser.add_argument("--note", action="append", default=[], help="extra caveat recorded in the forecast")
     parser.add_argument("--note-zh", action="append", default=[], help="the same caveat in Chinese for the site")
     parser.add_argument("--year", type=int, default=2026)
+    parser.add_argument("--source", choices=("openf1", "f1archive"), default="openf1",
+                        help="where evaluate reads the race's tyre stints from")
+    parser.add_argument("--archive-event", help="F1Archive event slug for --source f1archive, e.g. abu-dhabi")
     parser.add_argument("--laps", type=int, default=50, help="scheduled race distance of the target race")
     parser.add_argument("--history", type=int, nargs="+", default=[2023, 2024, 2025])
     parser.add_argument("--practice-weight", type=float, default=None,
