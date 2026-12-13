@@ -13,6 +13,8 @@ const EXCLUDED_EN = {'发车圈': 'start lap', '进站圈': 'in-lap', '出站圈
 const state = {event: null, mode: 'dominance', sector: null, bend: null, bends: [], at: 0, stops: []};
 const events = new Map();
 const seasonLab = new Map();
+// Seasons with lab files and the one the site follows (dist/seasons.json, kept by refresh.py).
+const seasons = {current: 2026, seasons: [2026]};
 const pastIndex = new Map();
 const savedIndex = new Map();
 let eventRequest = 0;
@@ -95,7 +97,7 @@ function optionGroup(label, options) {
   return group;
 }
 
-// ---- Race menu: favourites, the 2026 season, classics, earlier seasons and races added here ----
+// ---- Race menu: favourites, each season from 2026 on (seasons.json), classics, earlier seasons and races added here ----
 const FAVOURITES_KEY = 'raceopic:favourites';
 function readFavourites() {
   try {
@@ -114,20 +116,24 @@ function raceEntry(id) {
 function raceLabel(id, withSeason) {
   const entry = raceEntry(id);
   if (!entry) return id;
-  if (seasonLab.has(id)) return `${withSeason ? '2026 ' : ''}R${String(entry.round).padStart(2, '0')} · ${gpName(entry.name)}`;
+  if (seasonLab.has(id)) return `${withSeason ? `${entry.year} ` : ''}R${String(entry.round).padStart(2, '0')} · ${gpName(entry.name)}`;
   return `${entry.year} ${gpName(entry.name)}`;
 }
 
 function buildRaceMenu() {
   const selected = $('race').value || state.event?.id;
   const byDate = (a, b) => (b.date || String(b.year)).localeCompare(a.date || String(a.year));
-  const current = [...seasonLab.values()].sort((a, b) => b.round - a.round);
+  const labYears = [...new Set([...seasonLab.values()].map(e => e.year))].sort((a, b) => b - a);
   const past = [...pastIndex.values()].sort(byDate);
   const saved = [...savedIndex.values()].sort(byDate);
   favourites = favourites.filter(raceEntry);
   const groups = [];
   if (favourites.length) groups.push(optionGroup(L('★ 我的收藏', '★ Favourites'), favourites.map(id => option(id, `★ ${raceLabel(id, true)}`))));
-  groups.push(optionGroup(L('2026 赛季 · 已完赛', '2026 season · completed'), current.map(e => option(e.id, raceLabel(e.id)))));
+  for (const year of labYears) {
+    const rounds = [...seasonLab.values()].filter(e => e.year === year).sort((a, b) => b.round - a.round);
+    const label = year === seasons.current ? L(`${year} 赛季 · 已完赛`, `${year} season · completed`) : L(`${year} 赛季`, `${year} season`);
+    groups.push(optionGroup(label, rounds.map(e => option(e.id, raceLabel(e.id)))));
+  }
   const classics = past.filter(e => e.tagline);
   if (classics.length) groups.push(optionGroup(L('经典名局 · 2021 年起', 'Classic races · since 2021'), classics.map(e => option(e.id, raceLabel(e.id)))));
   const others = past.filter(e => !e.tagline);
@@ -287,7 +293,7 @@ async function setEvent() {
     if (!events.has(id)) {
       // Every race is fetched only when picked; the page itself loads two small indexes.
       const url = seasonLab.has(id)
-        ? `lab-2026/r${String(seasonLab.get(id).round).padStart(2, '0')}.json?v=season-lab`
+        ? `lab-${seasonLab.get(id).year}/r${String(seasonLab.get(id).round).padStart(2, '0')}.json?v=season-lab`
         : `past/${encodeURIComponent(id)}.json?v=past`;
       const event = savedIndex.has(id) ? await savedRaces.get(id) : await readEventData(url);
       if (!event) throw new Error('Saved race is missing');
@@ -753,23 +759,33 @@ function exportCsv() {
 
 async function init() {
   try {
-    const [season, legacy, saved] = await Promise.all([
-      readEventData('lab-2026/index.json?v=season-lab'), readEventData('past/index.json?v=past'), savedRaces.list(),
+    Object.assign(seasons, await readEventData('seasons.json?v=season-lab').catch(() => seasons));
+    for (const node of document.querySelectorAll('[data-season-label]')) {
+      node.textContent = L(`${seasons.current} 赛季`, `${seasons.current} season`);
+      node.dataset.en = `${seasons.current} season`;
+    }
+    const [labs, legacy, saved] = await Promise.all([
+      Promise.all(seasons.seasons.map(year => readEventData(`lab-${year}/index.json?v=season-lab`).catch(() => []))),
+      readEventData('past/index.json?v=past'), savedRaces.list(),
     ]);
-    const current = season.sort((a, b) => b.round - a.round);
-    current.forEach(entry => seasonLab.set(entry.id, entry));
-    legacy.filter(event => event.year < 2026).forEach(event => pastIndex.set(event.id, event));
+    labs.flat().forEach(entry => seasonLab.set(entry.id, entry));
+    const current = [...seasonLab.values()].filter(e => e.year === seasons.current).sort((a, b) => b.round - a.round);
+    const firstLabYear = Math.min(...seasons.seasons);
+    legacy.filter(event => event.year < firstLabYear).forEach(event => pastIndex.set(event.id, event));
     saved.forEach(entry => savedIndex.set(entry.id, entry));
     buildRaceMenu();
-    // With favourites first in the menu, start on the newest 2026 round unless a link says otherwise.
-    if (current.length) $('race').value = current[0].id;
+    // With favourites first in the menu, start on the newest round of the current season unless a link says otherwise.
+    const newest = current[0] || [...seasonLab.values()].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    if (newest) $('race').value = newest.id;
     const requestedRound = Number(pendingUrl.get('round'));
     const requested = current.find(event => event.round === requestedRound)?.id ?? pendingUrl.get('race');
     if (raceEntry(requested)) $('race').value = requested;
     $('favourite').onclick = toggleFavourite;
     $('removeRace').onclick = removeImported;
     const thisYear = new Date().getFullYear();
-    $('importYear').replaceChildren(...[2025, 2024, 2023].filter(y => y < thisYear || y === 2023).map(y => option(y, String(y))));
+    const importYears = [];
+    for (let y = Math.max(thisYear, seasons.current); y >= 2023; y--) importYears.push(y);
+    $('importYear').replaceChildren(...importYears.map(y => option(y, String(y))));
     $('importYear').onchange = () => {
       $('importStatus').textContent = '';
       loadImportRaces();

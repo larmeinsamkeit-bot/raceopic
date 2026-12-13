@@ -34,7 +34,7 @@
       <a data-en="Telemetry" href="index.html#track">遥测</a>
       <a data-en="Race pace" href="index.html#overview">正赛节奏</a>
       <a data-en="Pit what-if" href="index.html#strategy">进站情景</a>
-      <a data-en="2026 season" href="season.html" aria-current="page">2026 赛季</a>
+      <a data-en="2026 season" data-season-label href="season.html" aria-current="page">2026 赛季</a>
       <a data-en="Teammates" href="#teammates">队友对决</a>
       <a data-en="Forecasts" href="#prediction">策略预测</a>
       <a data-en="Race archive" href="#roundArchive">数据档案</a>
@@ -75,7 +75,8 @@
 
     <main class="stage">
       <section class="verdict" aria-labelledby="calendarTitle">
-        <h1 data-en="2026 season">2026 赛季</h1>
+        <h1 data-en="2026 season" data-season-label>2026 赛季</h1>
+        <nav class="season-years" id="seasonYears" aria-label="赛季" hidden></nav>
         <p class="season-title" id="calendarTitle"></p>
         <p class="verdict-text board-notice" id="boardNotice"></p>
       </section>
@@ -120,7 +121,7 @@
 
       <section class="chapter prediction-panel" id="prediction" aria-labelledby="predictionTitle" hidden>
         <header class="chapter-head"><span class="chapter-mark">B</span><div class="chapter-title"><p class="kicker" id="predictionEyebrow" data-en="Pre-race strategy forecast">赛前策略预测</p><h2 id="predictionTitle"></h2></div>
-          <a id="predictionSource" class="back-link" href="predictions/2026-las-vegas.json" data-en="Forecast JSON ↗">预测文件 JSON ↗</a>
+          <a id="predictionSource" class="back-link" href="predictions/index.json" data-en="Forecast JSON ↗">预测文件 JSON ↗</a>
         </header>
         <div class="segmented forecast-picker" id="forecastPicker" role="group" aria-label="选择分站预测" data-en-label="Choose a forecast" hidden></div>
         <p id="predictionLead" class="panel-note"></p>
@@ -158,7 +159,7 @@
       </section>
 
       <section class="chapter method">
-        <p class="season-sources" data-en-html="Calendar, classifications and standings from <a href=&quot;https://github.com/jolpica/jolpica-f1/blob/main/docs/README.md&quot;>Jolpica F1</a>; race archives from <a href=&quot;https://openf1.org/docs/&quot;>OpenF1</a>. Standings update after each race and include sprint points. Compare with the official <a href=&quot;https://www.formula1.com/en/results/2026/drivers&quot;>driver</a> and <a href=&quot;https://www.formula1.com/en/results/2026/team&quot;>team</a> standings.">赛历、分类成绩与积分来自 <a href="https://github.com/jolpica/jolpica-f1/blob/main/docs/README.md">Jolpica F1</a>，正赛数据档案来自 <a href="https://openf1.org/docs/">OpenF1</a>。积分按正赛结束后的轮次更新，包含已计入的冲刺赛积分。可对照 <a href="https://www.formula1.com/en/results/2026/drivers">F1 官方车手榜</a> 与 <a href="https://www.formula1.com/en/results/2026/team">车队榜</a>。</p>
+        <p class="season-sources" data-en-html="Calendar, classifications and standings from <a href=&quot;https://github.com/jolpica/jolpica-f1/blob/main/docs/README.md&quot;>Jolpica F1</a>; race archives from <a href=&quot;https://openf1.org/docs/&quot;>OpenF1</a>. Standings update after each race and include sprint points. Compare with the official <a id=&quot;officialDrivers&quot; href=&quot;https://www.formula1.com/en/results/2026/drivers&quot;>driver</a> and <a id=&quot;officialTeams&quot; href=&quot;https://www.formula1.com/en/results/2026/team&quot;>team</a> standings.">赛历、分类成绩与积分来自 <a href="https://github.com/jolpica/jolpica-f1/blob/main/docs/README.md">Jolpica F1</a>，正赛数据档案来自 <a href="https://openf1.org/docs/">OpenF1</a>。积分按正赛结束后的轮次更新，包含已计入的冲刺赛积分。可对照 <a id="officialDrivers" href="https://www.formula1.com/en/results/2026/drivers">F1 官方车手榜</a> 与 <a id="officialTeams" href="https://www.formula1.com/en/results/2026/team">车队榜</a>。</p>
       </section>
       <footer class="colophon"><span class="wordmark">Race<span>opic</span></span><span data-en="Independent racing data project · not an official F1 product">独立赛车数据项目 · 非官方 F1 产品</span></footer>
     </main>

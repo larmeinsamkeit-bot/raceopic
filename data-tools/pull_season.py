@@ -1,4 +1,4 @@
-"""Store the 2026 calendar, standings, classifications and race data for Raceopic."""
+"""Store a season's calendar, standings, classifications and race data for Raceopic."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -11,8 +11,10 @@ from urllib.request import Request, urlopen
 
 from pull_openf1 import fetch, download
 
-YEAR = 2026
-JOLPICA = f"https://api.jolpi.ca/ergast/f1/{YEAR}/"
+import seasons
+
+YEAR = seasons.FIRST  # set from --year in main
+JOLPICA_ROOT = "https://api.jolpi.ca/ergast/f1/"
 DATASETS = ("drivers", "laps", "stints", "pit", "weather", "race_control")
 SESSION_LABELS = ("FirstPractice", "SecondPractice", "ThirdPractice", "SprintQualifying",
                   "Sprint", "Qualifying")
@@ -31,7 +33,7 @@ def _wait_turn():
 
 
 def read_jolpica(path):
-    url = JOLPICA + path.strip("/") + ("/" if path else "") + "?limit=100"
+    url = f"{JOLPICA_ROOT}{YEAR}/" + path.strip("/") + ("/" if path else "") + "?limit=100"
     for attempt in range(8):
         _wait_turn()
         try:
@@ -111,12 +113,12 @@ def championship(output):
     with ThreadPoolExecutor(max_workers=3) as pool:
         snapshots = {number: data for number, data in pool.map(fetch_round, completed) if data}
     write_time = datetime.now(timezone.utc).isoformat()
-    save(output / "season-2026.json", {"year": YEAR, "updated": write_time, "rounds": schedule,
+    save(seasons.season_file(output, YEAR), {"year": YEAR, "updated": write_time, "rounds": schedule,
                                     "snapshots": snapshots, "source": "https://api.jolpi.ca/"})
     return schedule
 
 def archive(cache, output):
-    directory = output / "season-2026"
+    directory = seasons.archive_dir(output, YEAR)
     directory.mkdir(parents=True, exist_ok=True)
     race_sessions = fetch(cache, "sessions", {"year": YEAR, "session_name": "Race"})
     now = datetime.now(timezone.utc)
@@ -146,7 +148,7 @@ def archive(cache, output):
         counts = {kind: len(data[kind]) for kind in DATASETS}
         index.append({"key": key, "date": session["date_start"][:10], "circuit": session["circuit_short_name"],
                       "counts": counts})
-        save(output / "archive-2026.json", index)
+        save(seasons.archive_index(output, YEAR), index)
         print("archive", key, session["circuit_short_name"], counts, flush=True)
 
 if __name__ == "__main__":
@@ -154,7 +156,9 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("mode", choices=("standings", "archive", "telemetry", "all"))
+    parser.add_argument("--year", type=int, help="season to pull (default: the current one in seasons.json)")
     args = parser.parse_args()
+    YEAR = args.year or seasons.current_year(args.output)
     args.cache.mkdir(parents=True, exist_ok=True)
     if args.mode == "all":
         with ThreadPoolExecutor(max_workers=2) as pool:

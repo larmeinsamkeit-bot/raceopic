@@ -340,7 +340,7 @@ if __name__ == "__main__":
     files = {slug: next((folder / f"{slug}.json" for folder in sources
                          if (folder / f"{slug}.json").exists()), None) for slug in EVENT_NAMES}
     events = [build(slug, json.loads(path.read_text())) for slug, path in files.items() if path]
-    # 2026 rounds come from build_season_lab.py (dist/lab-2026); only earlier seasons belong here.
+    # Seasons from 2026 come from build_season_lab.py (dist/lab-<year>); only earlier ones belong here.
     events = [event for event in events if event["year"] < 2026]
     if not events:
         raise SystemExit("No complete OpenF1 downloads for past seasons")

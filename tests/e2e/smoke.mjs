@@ -149,6 +149,14 @@ try {
   check(await page.$$eval('#driverBoard tr', r => r.length) >= 20, 'driver standings render');
   check(await page.isVisible('#teammates') && await page.$$eval('.tm-bar', r => r.length) > 10, 'teammate head-to-head renders');
   check(await page.isVisible('#prediction') && await page.$$eval('#forecastPicker button', b => b.length) >= 3, 'forecasts and race picker render');
+  const labLink = await page.$eval('#archiveLab', a => a.getAttribute('href'));
+  check(/^index\.html\?race=\d{4}-r\d{2}#track$/.test(labLink), `season page links rounds to the lab by race id (${labLink})`);
+  // An unknown ?year= falls back to the season in seasons.json.
+  const manifest = JSON.parse(await readFile(join(root, 'seasons.json'), 'utf8'));
+  await page.goto(base + 'season.html?year=1999');
+  await page.waitForSelector('#seasonContent:not([hidden])', {timeout: 20000});
+  const heading = await page.$eval('h1', h => h.textContent);
+  check(heading.startsWith(String(manifest.current)), `season page follows seasons.json (${heading})`);
 
   // English: no Chinese left on either page except the language toggle.
   const english = watch(await browser.newPage({viewport: {width: 1440, height: 1000}, locale: 'en-US'}));

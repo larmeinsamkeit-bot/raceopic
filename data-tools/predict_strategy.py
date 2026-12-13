@@ -570,7 +570,7 @@ if __name__ == "__main__":
     parser.add_argument("--circuit", default="Las Vegas", help="OpenF1 circuit_short_name, e.g. Lusail")
     parser.add_argument("--note", action="append", default=[], help="extra caveat recorded in the forecast")
     parser.add_argument("--note-zh", action="append", default=[], help="the same caveat in Chinese for the site")
-    parser.add_argument("--year", type=int, default=2026)
+    parser.add_argument("--year", type=int, help="season of the target race (default: the current one)")
     parser.add_argument("--source", choices=("openf1", "f1archive"), default="openf1",
                         help="where evaluate reads the race's tyre stints from")
     parser.add_argument("--archive-event", help="F1Archive event slug for --source f1archive, e.g. abu-dhabi")
@@ -580,4 +580,7 @@ if __name__ == "__main__":
                         help="share given to the practice simulation; default picks it by backtest")
     args = parser.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
+    if args.year is None:
+        import seasons
+        args.year = seasons.current_year(args.output.parent.parent)
     (predict if args.command == "predict" else evaluate)(args)
