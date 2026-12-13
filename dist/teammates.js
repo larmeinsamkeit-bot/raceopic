@@ -56,7 +56,8 @@
   async function init() {
     let pairs;
     try {
-      const response = await fetch('teammates-2026.json', {cache: 'no-cache'});
+      const {year} = await (window.raceopicSeason || Promise.resolve({year: 2026}));
+      const response = await fetch(`teammates-${year}.json`, {cache: 'no-cache'});
       if (!response.ok) return;
       pairs = await response.json();
     } catch {

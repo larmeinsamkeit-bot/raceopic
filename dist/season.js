@@ -1,9 +1,25 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const API = 'https://api.jolpi.ca/ergast/f1/2026/';
+const JOLPICA = 'https://api.jolpi.ca/ergast/f1/';
 const OPENF1 = 'https://api.openf1.org/v1/';
-const CACHE = 'raceopic-season-2026-v1';
+// The season shown follows seasons.json (written by the refresh job); ?year= picks an earlier season from it.
+let YEAR = 2026;
+let API = `${JOLPICA}${YEAR}/`;
+let CACHE = `raceopic-season-${YEAR}-v1`;
+const seasonChoice = (async () => {
+  let manifest = {current: YEAR, seasons: [YEAR]};
+  try {
+    const response = await fetch('seasons.json', {cache: 'no-cache'});
+    if (response.ok) manifest = await response.json();
+  } catch { /* Fall back to the first season. */ }
+  const asked = Number(new URLSearchParams(location.search).get('year'));
+  YEAR = manifest.seasons.includes(asked) ? asked : manifest.current;
+  API = `${JOLPICA}${YEAR}/`;
+  CACHE = `raceopic-season-${YEAR}-v1`;
+  return {year: YEAR, manifest};
+})();
+window.raceopicSeason = seasonChoice;
 const INTERVAL = 15 * 60 * 1000;
 const sessions = {
   FirstPractice: L('第一次练习', 'Practice 1'), SecondPractice: L('第二次练习', 'Practice 2'), ThirdPractice: L('第三次练习', 'Practice 3'),
@@ -131,13 +147,13 @@ async function renderArchive(race) {
   const entry = state.archiveIndex.find(row => Math.abs(Date.parse(race.date) - Date.parse(row.date)) <= 86400000);
   $('archiveDownload').hidden = $('archiveContent').hidden = true;
   $('archiveLab').hidden = !state.labRounds.has(race.round);
-  $('archiveLab').href = `index.html?round=${race.round}#track`;
+  $('archiveLab').href = `index.html?race=${YEAR}-r${String(race.round).padStart(2, '0')}#track`;
   $('archiveTitle').textContent = `${race.name} · ${L('正赛档案', 'race archive')}`;
   const settled = Boolean(state.data.snapshots[race.round]);
   $('archiveStatus').textContent = entry || settled ? L('正在读取本站档案…', 'Loading the race archive…') : L('本站正赛详细数据待发布。', 'Detailed race data is not published yet.');
   if (!entry && !settled) return;
   try {
-    const url = entry ? `season-2026/${entry.key}.json` : null;
+    const url = entry ? `season-${YEAR}/${entry.key}.json` : null;
     if (!state.archives.has(race.round)) {
       const request = url ? json(url) : getNewArchive(race);
       state.archives.set(race.round, request);
@@ -147,7 +163,7 @@ async function renderArchive(race) {
     if (token !== state.archiveToken) return;
     state.archive = data;
     $('archiveContent').hidden = $('archiveDownload').hidden = false;
-    const filename = `raceopic-2026-r${race.round}-openf1.json`;
+    const filename = `raceopic-${YEAR}-r${race.round}-openf1.json`;
     $('archiveDownload').href = url || '#roundArchive';
     $('archiveDownload').onclick = url ? null : event => { event.preventDefault(); saveJson(data, filename); };
     $('archiveDownload').download = filename;
@@ -161,12 +177,12 @@ async function renderArchive(race) {
 }
 
 async function getNewArchive(race) {
-  const cacheKey = `raceopic-2026-openf1-r${race.round}`;
+  const cacheKey = `raceopic-${YEAR}-openf1-r${race.round}`;
   try {
     const saved = JSON.parse(localStorage.getItem(cacheKey));
     if (saved?.laps?.length && saved?.drivers?.length) return saved;
   } catch { /* The public archive can still be requested without browser storage. */ }
-  const races = await json(`${OPENF1}sessions?year=2026&session_name=Race`);
+  const races = await json(`${OPENF1}sessions?year=${YEAR}&session_name=Race`);
   const at = stamp(race.date, race.time);
   const nearest = races.reduce((best, current) => !best ||
     Math.abs(Date.parse(current.date_start) - at) < Math.abs(Date.parse(best.date_start) - at) ? current : best, null);
@@ -318,18 +334,44 @@ function navigate(step) {
   }
 }
 
+function showYear(manifest) {
+  const zh = `${YEAR} 赛季`, en = `${YEAR} season`;
+  for (const node of document.querySelectorAll('[data-season-label]')) {
+    node.textContent = L(zh, en);
+    node.dataset.en = en;
+  }
+  document.title = `${L(zh, en)} · Raceopic`;
+  for (const [id, kind] of [['officialDrivers', 'drivers'], ['officialTeams', 'team']]) {
+    const link = $(id);
+    if (link) link.href = `https://www.formula1.com/en/results/${YEAR}/${kind}`;
+  }
+  const picker = $('seasonYears');
+  if (picker && manifest.seasons.length > 1) {
+    picker.replaceChildren(...manifest.seasons.map(year => {
+      const link = document.createElement('a');
+      link.href = year === manifest.current ? 'season.html' : `season.html?year=${year}`;
+      link.textContent = String(year);
+      if (year === YEAR) link.setAttribute('aria-current', 'page');
+      return link;
+    }));
+    picker.hidden = false;
+  }
+}
+
 async function start() {
   try {
+    const {manifest} = await seasonChoice;
+    showYear(manifest);
     const [data, archive, lab] = await Promise.all([
-      json('season-2026.json'), json('archive-2026.json').catch(() => []),
-      json('lab-2026/index.json?v=season-lab').catch(() => []),
+      json(`season-${YEAR}.json`), json(`archive-${YEAR}.json`).catch(() => []),
+      json(`lab-${YEAR}/index.json?v=season-lab`).catch(() => []),
     ]);
     state.data = data;
     state.archiveIndex = archive;
     state.labRounds = new Set(lab.map(entry => entry.round));
     try {
       const saved = JSON.parse(localStorage.getItem(CACHE));
-      if (saved?.data?.year === 2026 && Date.parse(saved.data.updated) >= Date.parse(data.updated)) {
+      if (saved?.data?.year === YEAR && Date.parse(saved.data.updated) >= Date.parse(data.updated)) {
         state.data = saved.data;
         state.checked = saved.checked;
       }
@@ -340,7 +382,7 @@ async function start() {
     $('previousRound').onclick = () => navigate(-1);
     $('nextRound').onclick = () => navigate(1);
     $('syncSeason').onclick = () => refresh(true);
-    $('downloadSeason').onclick = () => saveJson(state.data, 'raceopic-2026-championship.json');
+    $('downloadSeason').onclick = () => saveJson(state.data, `raceopic-${YEAR}-championship.json`);
     $('archiveDriver').onchange = renderArchiveRows;
     render();
     void refresh();

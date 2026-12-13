@@ -1,7 +1,7 @@
 """Attach per-lap weather (track and air temperature, rain) to the lab's race files.
 
 Each lap is matched to the weather sample nearest the median start time of that lap across the
-field. 2026 rounds read the race archives in dist/season-2026/; past races fetch weather and lap
+field. Season rounds (2026 on) read the race archives in dist/season-<year>/; past races fetch weather and lap
 timestamps from OpenF1 into the given cache.
 Run after build_season_lab.py / build_dataset.py:
     python3 -B data-tools/add_weather.py --dist dist --cache /tmp/raceopic-weather
@@ -14,6 +14,7 @@ from pathlib import Path
 from statistics import median
 
 from pull_openf1 import fetch
+import seasons
 
 
 def stamp(value):
@@ -47,9 +48,11 @@ def write(path, data):
 
 
 def main(dist, cache):
-    for path in sorted((dist / "lab-2026").glob("r*.json")):
+    labs = [(path, year) for year in seasons.read_manifest(dist)["seasons"]
+            for path in sorted(seasons.lab_dir(dist, year).glob("r*.json"))]
+    for path, year in labs:
         event = json.loads(path.read_text())
-        archive_path = dist / "season-2026" / f"{event['raceKey']}.json"
+        archive_path = seasons.archive_dir(dist, year) / f"{event['raceKey']}.json"
         if not archive_path.exists():
             print(f"{path.name}: no race archive, skipped")
             continue

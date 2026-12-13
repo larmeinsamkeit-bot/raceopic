@@ -278,9 +278,38 @@ class Refresh(unittest.TestCase):
             (dist / "predictions" / "scored.json").write_text(race("2026-01-01T12:00:00+00:00", {"x": 1}))
             (dist / "predictions" / "soon.json").write_text(race("2026-01-02T11:00:00+00:00", None))
             (dist / "predictions" / "index.json").write_text("[]")
-            self.assertEqual(refresh.missing_rounds(dist), [2, 3])
+            self.assertEqual(refresh.missing_rounds(dist, 2026), [2, 3])
+            self.assertEqual(refresh.missing_rounds(dist, 2027), [])  # no 2027 data yet
             now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
             self.assertEqual([p.name for p in refresh.forecasts_to_score(dist, now)], ["done.json"])
+
+
+class Seasons(unittest.TestCase):
+    def test_new_year_takes_over_a_week_before_its_first_race(self):
+        from datetime import date
+        import seasons
+        first = date(2027, 3, 14)
+        self.assertEqual(seasons.choose_year(2026, date(2026, 12, 20), first), 2026)
+        self.assertEqual(seasons.choose_year(2026, date(2027, 2, 1), first), 2026)   # winter break
+        self.assertEqual(seasons.choose_year(2026, date(2027, 3, 7), first), 2027)   # race week
+        self.assertEqual(seasons.choose_year(2026, date(2027, 3, 7), None), 2026)    # no calendar yet
+        self.assertEqual(seasons.choose_year(2027, date(2027, 6, 1), first), 2027)
+
+    def test_switch_keeps_earlier_seasons_in_the_manifest(self):
+        import json
+        import tempfile
+        from datetime import date
+        with tempfile.TemporaryDirectory() as folder:
+            dist = Path(folder)
+            (dist / "seasons.json").write_text(json.dumps({"current": 2026, "seasons": [2026]}))
+            original = refresh.first_race
+            refresh.first_race = lambda year: date(year, 3, 14)
+            try:
+                self.assertEqual(refresh.follow_season(dist, date(2027, 1, 10), dry_run=False), 2026)
+                self.assertEqual(refresh.follow_season(dist, date(2027, 3, 10), dry_run=False), 2027)
+            finally:
+                refresh.first_race = original
+            self.assertEqual(json.loads((dist / "seasons.json").read_text()), {"current": 2027, "seasons": [2027, 2026]})
 
 
 class ClassicsTest(unittest.TestCase):

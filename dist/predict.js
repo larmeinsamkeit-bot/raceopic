@@ -153,7 +153,8 @@
   async function init() {
     let forecasts;
     try {
-      const index = await readJson('predictions/index.json');
+      const {year} = await (window.raceopicSeason || Promise.resolve({year: 2026}));
+      const index = (await readJson('predictions/index.json')).filter(entry => entry.year === year);
       forecasts = await Promise.all(index.map(async entry => ({file: entry.file, data: await readJson(`predictions/${entry.file}`)})));
     } catch {
       return;

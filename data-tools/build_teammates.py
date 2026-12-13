@@ -1,4 +1,4 @@
-"""Summarise teammate head-to-heads across the 2026 rounds for the season page.
+"""Summarise teammate head-to-heads across a season's rounds for the season page.
 
 For each round and team: the qualifying gap from the official classification, compared in the last
 session both drivers took part in (Q3, else Q2, else Q1), falling back to the fastest telemetry lap
@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from statistics import median
 import sys
+import seasons
 
 MIN_PAIRED_LAPS = 10
 
@@ -61,10 +62,11 @@ def round_gaps(event, qualifying=None):
     return rows
 
 
-def build(dist):
-    season = json.loads((dist / "season-2026.json").read_text())
+def build(dist, year=None):
+    year = year or seasons.current_year(dist)
+    season = json.loads(seasons.season_file(dist, year).read_text())
     pairs = {}
-    for path in sorted((dist / "lab-2026").glob("r*.json")):
+    for path in sorted(seasons.lab_dir(dist, year).glob("r*.json")):
         event = json.loads(path.read_text())
         snapshot = season["snapshots"].get(str(event["round"]), {})
         qualifying = {row["code"]: row for row in snapshot.get("results", {}).get("qualifying", []) if row.get("code")}
@@ -94,8 +96,9 @@ def build(dist):
 
 if __name__ == "__main__":
     dist = Path(sys.argv[1] if len(sys.argv) > 1 else "dist")
-    data = build(dist)
-    (dist / "teammates-2026.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
+    year = int(sys.argv[2]) if len(sys.argv) > 2 else seasons.current_year(dist)
+    data = build(dist, year)
+    seasons.teammates_file(dist, year).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     for pair in data:
         s = pair["summary"]
         print(f"{pair['team']:<22} {'/'.join(pair['drivers']):<8} rounds {len(pair['rounds']):>2}  "

@@ -1,4 +1,4 @@
-"""Build one laboratory dataset per completed 2026 Grand Prix."""
+"""Build one laboratory dataset per completed Grand Prix of a season (2026 onwards)."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from http.client import IncompleteRead
@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from build_dataset import build, build_telemetry, interp
+import seasons
 
 API = "https://f1archive.org/api/v1"
 NS = 1_000_000_000
@@ -159,12 +160,13 @@ def telemetry_for(cache, route, roster, laps_per_driver=4):
         result = build_telemetry(raw, consensus=True)
     return result
 
-def season_data(cache, dist, rounds, laps_per_driver=4):
-    snapshot = read(dist / "season-2026.json")
-    archive = read(dist / "archive-2026.json")
-    catalogue = get(cache, "/seasons/2026")
+def season_data(cache, dist, rounds, laps_per_driver=4, year=None):
+    year = year or seasons.current_year(dist)
+    snapshot = read(seasons.season_file(dist, year))
+    archive = read(seasons.archive_index(dist, year))
+    catalogue = get(cache, f"/seasons/{year}")
     selected_rounds = [row for row in snapshot["rounds"] if str(row["round"]) in snapshot["snapshots"]]
-    output = dist / "lab-2026"
+    output = seasons.lab_dir(dist, year)
     output.mkdir(exist_ok=True)
     known = {event["round"]: event for event in catalogue["events"] if not event["is_testing"]}
 
@@ -181,15 +183,15 @@ def season_data(cache, dist, rounds, laps_per_driver=4):
         if len(records) != 1:
             print(f"R{round_no:02}: {len(records)} race archives for {round_data['date']}, skipped", flush=True)
             return
-        source = read(dist / "season-2026" / f"{records[0]['key']}.json")
+        source = read(seasons.archive_dir(dist, year) / f"{records[0]['key']}.json")
         source["race"] = source["session"]
         source["quali"] = {"session_key": quali["key"]}
         roster = [entry["driver_number"] for entry in source["drivers"]]
         source["drivers_selected"] = sorted(roster, key=lambda n: (n not in (63, 12), n != 63, n))
         slug = event["slug"]
         name = f"{NAMES[slug]}大奖赛" if slug in NAMES else round_data["name"]
-        telemetry = telemetry_for(cache, f"/sessions/2026/{slug}/{quali['slug']}", roster, laps_per_driver)
-        entry = build(f"2026-r{round_no:02}", source, name=name, telemetry=telemetry)
+        telemetry = telemetry_for(cache, f"/sessions/{year}/{slug}/{quali['slug']}", roster, laps_per_driver)
+        entry = build(f"{year}-r{round_no:02}", source, name=name, telemetry=telemetry)
         entry.update(round=round_no, date=round_data["date"], telemetrySource="F1Archive")
         write(output / f"r{round_no:02}.json", entry)
         print(f"R{round_no:02} {name}: {len(entry['drivers'])} race drivers, "
@@ -212,7 +214,8 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--dist", type=Path, required=True)
     parser.add_argument("--laps", type=int, default=4, help="qualifying laps to keep per driver")
+    parser.add_argument("--year", type=int, help="season (default: the current one in seasons.json)")
     parser.add_argument("round", nargs="*", type=int)
     args = parser.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
-    season_data(args.cache, args.dist, args.round, args.laps)
+    season_data(args.cache, args.dist, args.round, args.laps, args.year)

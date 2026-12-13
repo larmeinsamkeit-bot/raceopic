@@ -101,6 +101,8 @@ python3 -B data-tools/refresh.py --cache /tmp/raceopic-refresh
 
 `.github/workflows/refresh.yml` runs it every three hours on Sundays and Mondays UTC, so a race is picked up within hours (and on demand), then the unit tests, and opens a `Refresh race data` pull request with whatever changed. It needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on.
 
+**New seasons.** `dist/seasons.json` names the season the site follows (`current`) and every season with lab files. The refresh job switches `current` to the new year a week before its first race (from the Jolpica calendar) and keeps the old season in the list, so the season page, the race menu, teammates and forecasts move to the new year by themselves. `season.html?year=2026` still opens an earlier season. The data scripts take `--year`; without it they use `current`.
+
 The individual steps, each needing network access (use fresh cache folders to pick up revised data):
 
 ```sh
@@ -186,6 +188,6 @@ Raceopic 是一个 F1 数据分析网站，回答一个问题：**两位车手�
 
 ### 本地运行、更新数据与测试
 
-指令与上方英文部分相同：`python3 -m http.server 8765 --directory dist` 启动网站；`data-tools/` 下的脚本只用 Python 标准库；`python3 -B -m unittest discover -s data-tools/tests -v` 运行测试。推送到 `main` 后会自动部署到 GitHub Pages。
+指令与上方英文部分相同：`python3 -m http.server 8765 --directory dist` 启动网站；`data-tools/` 下的脚本只用 Python 标准库；`python3 -B -m unittest discover -s data-tools/tests -v` 运行测试。`dist/seasons.json` 记录网站跟随的赛季：新赛季首站前一周，更新流程会自动切换到新年份，旧赛季仍可用 `season.html?year=2026` 打开。推送到 `main` 后会自动部署到 GitHub Pages。
 
 本站为独立数据项目，并非 F1 官方产品。
