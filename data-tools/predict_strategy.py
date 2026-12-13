@@ -11,13 +11,16 @@ window expressed as a share of race distance so it carries over between editions
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
+from itertools import product
 import json
+from math import prod
 from pathlib import Path
 
 from pull_openf1 import fetch
 
 COMPOUND = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
 FULL_DISTANCE = .9  # a driver counts once they complete 90% of the laps
+FIRST_HISTORY = 2023  # first season with OpenF1 stints
 
 
 def race_session(cache, year, circuit):
@@ -38,8 +41,11 @@ def race_distance(laps):
 
 def strategies(cache, session_key):
     """Return {driver_number: {"stops", "sequence", "first_stop", "laps"}} for full-distance runners."""
-    stints = fetch(cache, "stints", {"session_key": session_key})
-    laps = fetch(cache, "laps", {"session_key": session_key})
+    return strategies_from(fetch(cache, "stints", {"session_key": session_key}),
+                           fetch(cache, "laps", {"session_key": session_key}))
+
+
+def strategies_from(stints, laps):
     total = race_distance(laps)
     by_driver = {}
     for stint in sorted(stints, key=lambda s: (s["driver_number"], s["stint_number"])):
@@ -70,7 +76,7 @@ def weighted_quantile(pairs, fraction):
     return pairs[-1][0]
 
 
-def model(history, laps):
+def model(history, laps, top=5):
     """Recency-weighted strategy frequencies; each race contributes its weight split over its drivers."""
     stops, sequences, first = Counter(), Counter(), []
     for race in history:
@@ -86,9 +92,76 @@ def model(history, laps):
     return {
         "most_likely_stops": int(max(stop_probs, key=stop_probs.get)),
         "stop_probabilities": stop_probs,
-        "top_sequences": [{"sequence": k, "probability": round(v / norm, 3)} for k, v in sequences.most_common(5)],
+        "top_sequences": [{"sequence": k, "probability": round(v / norm, 3)} for k, v in sequences.most_common(top)],
         "first_stop_window": {"from": window[0], "median": window[1], "to": window[2]},
     }
+
+
+# ---------------------------------------------------------------------------------------------
+# Compound order. Whole sequences seen at one circuit are too sparse: most drivers run a sequence
+# the last editions never saw. Instead a sequence is built step by step: the start compound, then
+# each change (a first-order Markov chain), both counted from this circuit's earlier editions
+# (recency-weighted) and this season's races so far, with light smoothing. Backtested on every
+# circuit in 2024-2026 against whole-sequence frequencies: the actual sequence gets about twice
+# the probability, and the most likely sequence is right 21% of the time instead of 18%.
+
+ORDER_SMOOTHING = .3  # pseudo-count added to every start compound and every change
+SEASON_WEIGHT = 2.    # this season's races so far count as sqrt(n) * this many editions in all
+DRY = "SMH"
+
+
+def season_sequences(dist, year, before):
+    """Compound sequences of full-distance runners in this season's archived races before `before`."""
+    index = dist / f"archive-{year}.json"
+    if not before or not index.exists():
+        return []
+    races = []
+    for entry in json.loads(index.read_text()):
+        if entry["date"] >= before[:10]:
+            continue
+        path = dist / f"season-{year}" / f"{entry['key']}.json"
+        if path.exists():
+            race = json.loads(path.read_text())
+            rows, _ = strategies_from(race["stints"], race["laps"])
+            if rows:
+                races.append([r["sequence"] for r in rows.values()])
+    return races
+
+
+def order_model(history, season, stop_probabilities, top=5):
+    """Sequence probabilities: P(stops) x P(start compound) x P(each change), within each stop count."""
+    start, change = Counter(), {c: Counter() for c in DRY}
+
+    def add(sequences, weight):
+        for sequence in sequences:
+            parts = sequence.split("-")
+            if all(p in DRY for p in parts):
+                start[parts[0]] += weight / len(sequences)
+                for a, b in zip(parts, parts[1:]):
+                    change[a][b] += weight / len(sequences)
+
+    for race in history:
+        add([row["sequence"] for row in race["rows"].values()], race["weight"])
+    for sequences in season:
+        add(sequences, SEASON_WEIGHT / len(season) ** .5)
+    p_start = {c: (start[c] + ORDER_SMOOTHING) / (sum(start.values()) + 3 * ORDER_SMOOTHING) for c in DRY}
+    p_change = {a: {b: (change[a][b] + ORDER_SMOOTHING) / (sum(change[a].values()) + 3 * ORDER_SMOOTHING)
+                    for b in DRY} for a in DRY}
+    sequences = Counter()
+    for stops, probability in stop_probabilities.items():
+        stops = int(stops)
+        if not 1 <= stops <= 4:
+            continue
+        options = {}
+        for sequence in product(DRY, repeat=stops + 1):
+            if len(set(sequence)) >= 2:  # dry races need two compounds
+                options["-".join(sequence)] = p_start[sequence[0]] * prod(
+                    p_change[a][b] for a, b in zip(sequence, sequence[1:]))
+        norm = sum(options.values())
+        for key, value in options.items():
+            sequences[key] += probability * value / norm
+    total = sum(sequences.values()) or 1
+    return [{"sequence": k, "probability": round(v / total, 3)} for k, v in sequences.most_common(top)]
 
 
 def score(p, rows):
@@ -294,7 +367,7 @@ def simulate(laps, pace, pit_loss, longest):
     return plans
 
 
-def plans_to_prediction(plans, laps):
+def plans_to_prediction(plans, laps, top=5):
     """Turn simulated race times into probabilities: plans within a few seconds of the best are plausible."""
     best = min(t for *_, t in plans)
     by_sequence = {}
@@ -313,7 +386,7 @@ def plans_to_prediction(plans, laps):
     ranked = sorted(weights.items(), key=lambda kv: -kv[1])
     return {
         "stop_probabilities": {k: round(v, 3) for k, v in sorted(stop_probs.items())},
-        "top_sequences": [{"sequence": k, "probability": round(w / norm, 3)} for k, w in ranked[:5]],
+        "top_sequences": [{"sequence": k, "probability": round(w / norm, 3)} for k, w in ranked[:top]],
         "first_stop_window": {"from": window[0], "median": window[1], "to": window[2]},
         "best_plan": {"sequence": ranked[0][0], "stops": list(by_sequence[ranked[0][0]][0])},
     }
@@ -325,7 +398,7 @@ def plausible_offset(compound, fit, hard_offset):
     return fit.get("laps", MIN_FIT_LAPS) >= MIN_FIT_LAPS and low <= fit["offset"] - hard_offset <= high
 
 
-def practice_model(cache, year, circuit, laps, prior_session):
+def practice_model(cache, year, circuit, laps, prior_session, top=5):
     """Simulated prediction from practice degradation, or None when practice has no usable long runs."""
     runs = practice_runs(cache, year, circuit)
     prior = race_pace(cache, prior_session)
@@ -347,7 +420,7 @@ def practice_model(cache, year, circuit, laps, prior_session):
     plans = simulate(laps, pace, prior["pit_loss"], TYRE_LIFE)
     if not plans:
         return None
-    prediction = plans_to_prediction(plans, laps)
+    prediction = plans_to_prediction(plans, laps, top)
     prediction["inputs"] = {
         "long_runs": len(runs), "long_run_laps": sum(len(r["laps"]) for r in runs),
         "practice_degradation": {SHORT[c]: {"slope": round(v["slope"], 4), "laps": v["laps"]} for c, v in measured.items()},
@@ -359,7 +432,7 @@ def practice_model(cache, year, circuit, laps, prior_session):
     return prediction
 
 
-def blend(history_prediction, practice_prediction, weight):
+def blend(history_prediction, practice_prediction, weight, top=5):
     """Mix the practice simulation with the history prior; weight is the share given to practice."""
     stops = Counter()
     for source, w in ((history_prediction, 1 - weight), (practice_prediction, weight)):
@@ -376,18 +449,20 @@ def blend(history_prediction, practice_prediction, weight):
     return {
         "most_likely_stops": int(max(stop_probs, key=stop_probs.get)),
         "stop_probabilities": stop_probs,
-        "top_sequences": [{"sequence": k, "probability": round(v, 3)} for k, v in sequences.most_common(5)],
+        "top_sequences": [{"sequence": k, "probability": round(v, 3)} for k, v in sequences.most_common(top)],
         "first_stop_window": window,
     }
 
 
-def full_model(cache, circuit, year, laps, history, weight):
-    """History prior blended with this year's practice simulation (prior race = latest edition in history)."""
-    history_prediction = model(history, laps)
+def full_model(cache, circuit, year, laps, history, weight, season=()):
+    """History prior blended with this year's practice simulation (prior race = latest edition in history);
+    the compound order comes from order_model over the blended stop counts."""
+    prediction = model(history, laps)
     practice = practice_model(cache, year, circuit, laps, history[-1]["session_key"])
-    if practice is None:
-        return history_prediction, None
-    return blend(history_prediction, practice, weight), practice
+    if practice is not None:
+        prediction = blend(prediction, practice, weight)
+    prediction["top_sequences"] = order_model(history, season, prediction["stop_probabilities"])
+    return prediction, practice
 
 
 def write_index(folder):
@@ -405,28 +480,36 @@ def write_index(folder):
 
 def predict(args):
     history = []
-    for offset, year in enumerate(sorted(args.history)):
+    for year in sorted(args.history):
         session = race_session(args.cache, year, args.circuit)
         if not session:
             print(f"{year}: no race session, skipped")
             continue
         rows, total = strategies(args.cache, session["session_key"])
-        weight = offset + 1  # the most recent edition counts most
+        if not rows:
+            print(f"{year}: no complete tyre stints, skipped")
+            continue
+        weight = len(history) + 1  # the most recent edition counts most
         history.append({"year": year, "session_key": session["session_key"], "laps": total,
+                        "date": session["date_start"],
                         "drivers": len(rows), "weight": weight, "rows": rows})
         print(f"{year}: {len(rows)} full-distance drivers, {total} laps, weight {weight}")
     if not history:
         raise SystemExit("No historical races found.")
+    if args.laps is None:
+        args.laps = history[-1]["laps"]  # the latest edition's distance stands in for the scheduled one
+        print("race distance from the latest edition:", args.laps)
 
     # Backtest every edition that has earlier ones: history alone, and history + that year's practice
     # at each candidate weight. The weight with the best mean Brier score is used for the forecast.
+    dist = args.output.parent.parent
     backtests = []
     for i in range(1, len(history)):
         target_race, earlier = history[i], history[:i]
         row = {"target_year": target_race["year"], "trained_on": [r["year"] for r in earlier], "by_weight": {}}
         for weight in WEIGHTS:
             guess, used = full_model(args.cache, args.circuit, target_race["year"], target_race["laps"],
-                                     earlier, weight)
+                                     earlier, weight, season_sequences(dist, target_race["year"], target_race["date"]))
             if weight == 0 or used:
                 row["by_weight"][str(weight)] = score(guess, target_race["rows"])
         row["history_only"] = row["by_weight"]["0.0"]
@@ -457,22 +540,27 @@ def predict(args):
     print("pooled over", [f"{c} {b['target_year']}" for c, b in pooled])
     print("mean Brier by practice weight (pooled):", mean_brier, "this circuit:", own_brier, "-> using", chosen)
 
-    prediction, practice = full_model(args.cache, args.circuit, args.year, args.laps, history, chosen)
+    target = race_session(args.cache, args.year, args.circuit)
+    race_start = (target and target["date_start"]) or args.race_start
+    season = season_sequences(dist, args.year, race_start)
+    print("this season's races for the compound order:", len(season))
+    prediction, practice = full_model(args.cache, args.circuit, args.year, args.laps, history, chosen, season)
     status = practice_status(args.cache, args.year, args.circuit)
     print("practice data:", "used" if practice else "not used, history only", status)
-    target = race_session(args.cache, args.year, args.circuit)
     latest = backtests[-1] if backtests else None
     forecast = {
         "race": {"year": args.year, "circuit": args.circuit, "location": args.circuit, "laps": args.laps,
                  "session_key": target and target["session_key"],
-                 "date_start": target and target["date_start"]},
+                 "date_start": race_start},
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "method": ("History prior (recency-weighted strategy frequencies) blended "
                    f"{round(100 * chosen)}% with a race simulation that uses this year's "
-                   "practice long-run tyre degradation, the previous edition's compound pace and pit loss."
+                   "practice long-run tyre degradation, the previous edition's compound pace and pit loss. "
                    if practice else
                    "Recency-weighted frequencies over full-distance runners in earlier editions; "
-                   "practice data not available yet."),
+                   "practice data not available yet. ") +
+                  "Compound order: start compound and each tyre change counted from earlier editions "
+                  "and this season's races so far.",
         "scenario": "dry",
         "uses_practice": practice is not None and chosen > 0,
         "practice_status": status,
@@ -498,6 +586,7 @@ def predict(args):
                     "Only a few editions can be backtested; the chosen weight is a small-sample choice.",
                     *args.note],
         "notes_zh": args.note_zh,
+        "automatic": args.automatic,
         "result": None,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -574,8 +663,12 @@ if __name__ == "__main__":
     parser.add_argument("--source", choices=("openf1", "f1archive"), default="openf1",
                         help="where evaluate reads the race's tyre stints from")
     parser.add_argument("--archive-event", help="F1Archive event slug for --source f1archive, e.g. abu-dhabi")
-    parser.add_argument("--laps", type=int, default=50, help="scheduled race distance of the target race")
-    parser.add_argument("--history", type=int, nargs="+", default=[2023, 2024, 2025])
+    parser.add_argument("--laps", type=int, help="scheduled race distance (default: the latest edition's)")
+    parser.add_argument("--history", type=int, nargs="+",
+                        help="earlier seasons to learn from (default: 2023 up to the year before the race)")
+    parser.add_argument("--race-start", help="race start (ISO time) when OpenF1 has not listed the session yet")
+    parser.add_argument("--automatic", action="store_true",
+                        help="mark the forecast as made by refresh.py, which may rewrite it after each practice")
     parser.add_argument("--practice-weight", type=float, default=None,
                         help="share given to the practice simulation; default picks it by backtest")
     args = parser.parse_args()
@@ -583,4 +676,6 @@ if __name__ == "__main__":
     if args.year is None:
         import seasons
         args.year = seasons.current_year(args.output.parent.parent)
+    if args.history is None:
+        args.history = list(range(FIRST_HISTORY, args.year))
     (predict if args.command == "predict" else evaluate)(args)

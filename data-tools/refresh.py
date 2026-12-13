@@ -7,6 +7,9 @@
 4. Teammate head-to-heads (build_teammates.py).
 5. Score forecasts whose race has finished and is not scored yet (predict_strategy.py evaluate);
    a race whose data is not published yet is skipped and tried again next time.
+6. Forecast each race in the next few days (predict_strategy.py predict --automatic): once before
+   practice, then again after every practice session that adds data, until an hour before the start.
+   Forecasts written by hand (no "automatic" flag) are left alone.
 
     python3 -B data-tools/refresh.py --cache /tmp/raceopic-refresh [--dry-run]
 """
@@ -14,13 +17,17 @@ import argparse
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
+import unicodedata
 
 import seasons
 
 TOOLS = Path(__file__).resolve().parent
 SCORE_AFTER = timedelta(hours=3)  # race start + this before trying to score a forecast
+FORECAST_AHEAD = timedelta(days=4)   # first forecast once the race is this close
+FORECAST_CUTOFF = timedelta(hours=1)  # no rewrites in the last hour before lights out
 
 
 def run(step, *args, dry_run=False, required=True):
@@ -54,6 +61,76 @@ def forecasts_to_score(dist, now):
         if forecast.get("result") is None and start and datetime.fromisoformat(start) + SCORE_AFTER < now:
             due.append(path)
     return due
+
+
+def slug(name):
+    """File name part for a Grand Prix: "São Paulo Grand Prix" -> "sao-paulo"."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", plain.replace("grand prix", "")).strip("-")
+
+
+def race_start(race):
+    return datetime.fromisoformat(f"{race['date']}T{(race.get('time') or '12:00:00Z').replace('Z', '+00:00')}")
+
+
+def races_to_forecast(dist, year, now):
+    """[(race, forecast path)] for races starting within FORECAST_AHEAD, up to FORECAST_CUTOFF before
+    the start, whose forecast is missing or was made by this job."""
+    path = seasons.season_file(dist, year)
+    if not path.exists():
+        return []
+    due = []
+    for race in json.loads(path.read_text())["rounds"]:
+        start = race_start(race)
+        if not now + FORECAST_CUTOFF < start <= now + FORECAST_AHEAD:
+            continue
+        output = dist / "predictions" / f"{year}-{slug(race['name'])}.json"
+        if output.exists() and not json.loads(output.read_text()).get("automatic"):
+            continue
+        due.append((race, output))
+    return due
+
+
+def openf1_circuit(cache, year, start):
+    """OpenF1 circuit_short_name of the race starting at `start`, or None when it is not listed."""
+    from pull_openf1 import fetch
+    folder = cache / f"calendar-{year}"
+    folder.mkdir(parents=True, exist_ok=True)
+    races = fetch(folder, "sessions", {"year": year, "session_name": "Race"})
+    near = [r for r in races if abs(datetime.fromisoformat(r["date_start"]) - start) <= timedelta(days=1)]
+    return near[0]["circuit_short_name"] if near else None
+
+
+def needs_forecast(output, status):
+    """A forecast is rewritten only when practice has run a session the last one did not see."""
+    if not output.exists():
+        return True
+    seen = (json.loads(output.read_text()).get("practice_status") or {}).get("sessions_run", [])
+    return status["sessions_run"] != seen
+
+
+def make_forecasts(dist, cache, year, now, dry_run):
+    import predict_strategy
+    for race, output in races_to_forecast(dist, year, now):
+        start = race_start(race)
+        if dry_run:
+            print(f"would forecast {race['name']} into {output.name} if practice has new data")
+            continue
+        try:
+            circuit = openf1_circuit(cache / "predict", year, start)
+        except Exception as error:
+            print(f"{race['name']}: OpenF1 calendar unavailable ({error})")
+            continue
+        if circuit is None:
+            print(f"{race['name']}: not listed on OpenF1 yet")
+            continue
+        status = predict_strategy.practice_status(cache / "predict", year, circuit)
+        if not needs_forecast(output, status):
+            print(f"{output.name}: up to date ({', '.join(status['sessions_run']) or 'before practice'})")
+            continue
+        run("predict_strategy.py", "predict", "--automatic", "--circuit", circuit, "--year", year,
+            "--race-start", start.isoformat(), "--cache", cache / "predict", "--output", output,
+            dry_run=dry_run, required=False)
 
 
 def keep_timestamp_if_unchanged(path, before):
@@ -110,6 +187,7 @@ def main(dist, cache, dry_run, today=None):
         ok = run("predict_strategy.py", "evaluate", "--cache", cache / "predict", "--output", path,
                  dry_run=dry_run, required=False)
         print(f"{path.name}: {'scored' if ok else 'not scored yet (race data not published?)'}")
+    make_forecasts(dist, cache, year, datetime.now(timezone.utc), dry_run)
 
 
 if __name__ == "__main__":

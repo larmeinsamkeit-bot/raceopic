@@ -45,6 +45,19 @@ Honest reading: two editions are not enough to claim the practice model is bette
 
 The weight is chosen once, over all six backtests pooled across the three circuits (Las Vegas, Qatar, Abu Dhabi × 2024–2025), not per circuit: with two editions each, a per-circuit choice mostly fits luck (it had picked 30%, 60% and 0%). Pooled, 30% practice wins with a mean Brier score of 0.771 against 0.887 for history alone and 0.834 for 60%.
 
+### Compound order
+
+After the 2026 season showed the compound order as the weak spot, it was rebuilt. Whole sequences seen at one circuit are too sparse: most drivers run a sequence the last two or three editions never saw. The forecast now builds a sequence step by step, as the start compound and then each tyre change (a first-order Markov chain). Both are counted from the circuit's earlier editions (recency-weighted) and this season's races so far, with light smoothing, and the stop-count probabilities are kept as they were.
+
+`data-tools/backtest_order.py` replays every race from 2024 to 2026 that has an earlier edition (67 races) with that weekend's practice:
+
+| Compound order | Most likely sequence right | Mean log probability of the actual sequence | Start compound right |
+|---|---:|---:|---:|
+| Whole-sequence frequencies (2026 forecasts) | 17.6% | −4.69 | 57.1% |
+| Start compound × tyre changes | 21.3% | −3.92 | 60.1% |
+
+It is better in each of the three seasons, but still modest. A driver's exact sequence is hard to call from the field's history. Weighting compounds by how many laps each got in practice long runs was also tried, and it did not help (21.3% at best, with a worse log score), so it was left out. The three 2026 forecasts above were committed blind and are kept as they were.
+
 ### 2026 season record
 
 All three forecasts were committed before lights out, each after that weekend's practice, and scored after the race on the cars that ran the full distance (19 at each race).
@@ -99,7 +112,9 @@ After a race weekend one command runs the whole pipeline: standings and race arc
 python3 -B data-tools/refresh.py --cache /tmp/raceopic-refresh
 ```
 
-`.github/workflows/refresh.yml` runs it every three hours on Sundays and Mondays UTC, so a race is picked up within hours (and on demand), then the unit tests, and opens a `Refresh race data` pull request with whatever changed. It needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on.
+`.github/workflows/refresh.yml` runs it every three hours UTC (and on demand), then the unit tests, and opens a `Refresh race data` pull request with whatever changed. It needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on.
+
+**Every race gets a forecast.** Four days before a race the job writes `dist/predictions/<year>-<race>.json` from earlier editions, then rewrites it after each practice session that adds data, until an hour before the start. The race distance is the latest edition's. The commit on the `data-refresh` branch is the time stamp that proves the forecast was blind. A new circuit with no earlier edition gets no forecast, and forecasts written by hand (without `--automatic`) are never overwritten.
 
 **New seasons.** `dist/seasons.json` names the season the site follows (`current`) and every season with lab files. The refresh job switches `current` to the new year a week before its first race (from the Jolpica calendar) and keeps the old season in the list, so the season page, the race menu, teammates and forecasts move to the new year by themselves. `season.html?year=2026` still opens an earlier season. The data scripts take `--year`; without it they use `current`.
 
@@ -169,6 +184,8 @@ Raceopic 是一个 F1 数据分析网站，回答一个问题：**两位车手�
 
 预测混合两个模型：往年同站的策略频率（越近权重越高），以及用本周末练习赛长距离的轮胎衰退、去年正赛的配方速度和进站损失模拟所有一停与两停方案。混合比例由回测自动选择（平均 Brier 分数最低者），目前为练习赛 30%。只有 2024、2025 两届可以回测：练习赛模型改善了 2025 年（一停赛），却拖累了 2024 年（两停赛），样本太少，不能宣称一定更准。拉斯维加斯赛道演进很强，练习赛长距离常常越跑越快，轮胎衰退难以量测。所有回测结果都显示在赛季页。
 
+**配方顺序**：赛季结束后重做了这一部分。同一站往年完全相同的配方顺序太少，所以改成「起跑胎 × 每次换胎」的马可夫链，从往年同站（越近权重越高）和本赛季已赛各站计数，再加少量平滑。用 `data-tools/backtest_order.py` 回测 2024–2026 年 67 站：最可能的配方猜对率从 17.6% 升到 21.3%，实际配方的平均对数机率从 −4.69 升到 −3.92，起跑胎猜对率从 57.1% 升到 60.1%。三个赛季都有进步，但幅度不大。按练习赛各胎圈数加权也试过，没有帮助，所以没有采用。
+
 2026 赛季结果（每站计入跑完全程的 19 辆车）：
 
 | 站 | 预测 | 停站次数猜对 | 首停在窗口内 | Brier | 配方顺序猜对 |
@@ -188,6 +205,6 @@ Raceopic 是一个 F1 数据分析网站，回答一个问题：**两位车手�
 
 ### 本地运行、更新数据与测试
 
-指令与上方英文部分相同：`python3 -m http.server 8765 --directory dist` 启动网站；`data-tools/` 下的脚本只用 Python 标准库；`python3 -B -m unittest discover -s data-tools/tests -v` 运行测试。`dist/seasons.json` 记录网站跟随的赛季：新赛季首站前一周，更新流程会自动切换到新年份，旧赛季仍可用 `season.html?year=2026` 打开。推送到 `main` 后会自动部署到 GitHub Pages。
+指令与上方英文部分相同：`python3 -m http.server 8765 --directory dist` 启动网站；`data-tools/` 下的脚本只用 Python 标准库；`python3 -B -m unittest discover -s data-tools/tests -v` 运行测试。更新流程每三小时运行一次：比赛前四天自动为每一站写预测，之后每多一节练习赛就更新一次，直到发车前一小时。`dist/seasons.json` 记录网站跟随的赛季：新赛季首站前一周，更新流程会自动切换到新年份，旧赛季仍可用 `season.html?year=2026` 打开。推送到 `main` 后会自动部署到 GitHub Pages。
 
 本站为独立数据项目，并非 F1 官方产品。
