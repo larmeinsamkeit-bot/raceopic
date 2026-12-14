@@ -1,12 +1,12 @@
 name: Refresh race data
 
-# After each race: fetch new data, rebuild the snapshots, score finished forecasts,
-# run the unit tests, and open a pull request with whatever changed.
+# Fetch new data, rebuild the snapshots, forecast the coming race after each practice session,
+# score finished forecasts, run the unit tests, and open a pull request with whatever changed.
 on:
   schedule:
-    # Every three hours on Sundays and Mondays (UTC), so a race is picked up within hours of the
-    # flag; runs with nothing new change nothing, and the open data PR is updated, not duplicated.
-    - cron: "17 */3 * * 0,1"
+    # Every three hours (UTC), so practice sessions and the race are picked up within hours;
+    # runs with nothing new change nothing, and the open data PR is updated, not duplicated.
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,7 @@ jobs:
           title: Refresh race data
           body: |
             Automated refresh from `data-tools/refresh.py`: calendar, standings and race archives,
-            lab files for newly completed rounds, per-lap weather, teammate head-to-heads, and scores
-            for forecasts whose race has finished. Review the forecast scores before merging.
+            lab files for newly completed rounds, per-lap weather, teammate head-to-heads, forecasts
+            for the coming race, and scores for forecasts whose race has finished. Merge a new
+            forecast before the race starts; review the scores before merging.
           add-paths: dist

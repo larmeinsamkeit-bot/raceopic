@@ -189,6 +189,46 @@ class Forecast(unittest.TestCase):
         self.assertAlmostEqual(result["MEDIUM"]["slope"], 0, places=6)
 
 
+class CompoundOrder(unittest.TestCase):
+    @staticmethod
+    def race(weight, *sequences):
+        return {"weight": weight, "rows": {i: {"sequence": seq} for i, seq in enumerate(sequences)}}
+
+    def test_unseen_sequences_get_probability_and_stop_counts_are_kept(self):
+        history = [self.race(1, "M-H", "M-H", "H-M"), self.race(2, "M-H", "M-H-H")]
+        top = P.order_model(history, [], {"1": .75, "2": .25}, top=500)
+        probs = {r["sequence"]: r["probability"] for r in top}
+        self.assertEqual(top[0]["sequence"], "M-H")
+        self.assertGreater(probs["S-H"], 0)                 # never run here, still possible
+        self.assertNotIn("M-M", probs)                      # dry races need two compounds
+        one_stop = sum(v for k, v in probs.items() if k.count("-") == 1)
+        self.assertAlmostEqual(one_stop, .75, places=2)
+
+    def test_this_season_moves_the_start_compound(self):
+        history = [self.race(1, "M-H", "M-H", "M-H")]
+        season = [["S-M"] * 18, ["S-M"] * 18, ["S-H"] * 18]
+        without = P.order_model(history, [], {"1": 1.})[0]["sequence"]
+        with_season = P.order_model(history, season, {"1": 1.})[0]["sequence"]
+        self.assertEqual(without, "M-H")
+        self.assertTrue(with_season.startswith("S"))
+
+    def test_season_sequences_read_only_earlier_archived_races(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            dist = Path(folder)
+            (dist / "season-2027").mkdir()
+            (dist / "archive-2027.json").write_text(json.dumps([{"key": 1, "date": "2027-03-07"},
+                                                                {"key": 2, "date": "2027-03-14"}]))
+            laps = [{"driver_number": d, "lap_number": n} for d in (1, 2, 3) for n in range(1, 11)]
+            stints = [{"driver_number": d, "stint_number": i + 1, "lap_start": a, "lap_end": b, "compound": c}
+                      for d in (1, 2, 3) for i, (a, b, c) in enumerate(((1, 4, "SOFT"), (5, 10, "HARD")))]
+            for key in (1, 2):
+                (dist / "season-2027" / f"{key}.json").write_text(json.dumps({"laps": laps, "stints": stints}))
+            self.assertEqual(P.season_sequences(dist, 2027, "2027-03-14T13:00:00+00:00"), [["S-H"] * 3])
+            self.assertEqual(P.season_sequences(dist, 2026, "2027-03-14T13:00:00+00:00"), [])
+
+
 class Teammates(unittest.TestCase):
     @staticmethod
     def driver(number, code, team, times, excluded=()):
@@ -282,6 +322,42 @@ class Refresh(unittest.TestCase):
             self.assertEqual(refresh.missing_rounds(dist, 2027), [])  # no 2027 data yet
             now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
             self.assertEqual([p.name for p in refresh.forecasts_to_score(dist, now)], ["done.json"])
+
+
+class AutomaticForecasts(unittest.TestCase):
+    def test_slug_matches_existing_forecast_files(self):
+        self.assertEqual(refresh.slug("Abu Dhabi Grand Prix"), "abu-dhabi")
+        self.assertEqual(refresh.slug("Las Vegas Grand Prix"), "las-vegas")
+        self.assertEqual(refresh.slug("São Paulo Grand Prix"), "sao-paulo")
+
+    def test_races_in_the_next_days_are_forecast_unless_written_by_hand(self):
+        import json
+        import tempfile
+        from datetime import datetime, timezone
+        with tempfile.TemporaryDirectory() as folder:
+            dist = Path(folder)
+            (dist / "predictions").mkdir()
+            race = lambda n, name, day: {"round": n, "name": name, "date": day, "time": "13:00:00Z"}
+            (dist / "season-2027.json").write_text(json.dumps({"rounds": [
+                race(1, "Past Grand Prix", "2027-03-07"), race(2, "Next Grand Prix", "2027-03-14"),
+                race(3, "Manual Grand Prix", "2027-03-15"), race(4, "Later Grand Prix", "2027-03-28")]}))
+            (dist / "predictions" / "2027-manual.json").write_text(json.dumps({"automatic": False}))
+            now = datetime(2027, 3, 12, 9, tzinfo=timezone.utc)
+            due = refresh.races_to_forecast(dist, 2027, now)
+            self.assertEqual([(r["round"], p.name) for r, p in due], [(2, "2027-next.json")])
+            # Inside the last hour before the start, nothing is rewritten.
+            late = datetime(2027, 3, 14, 12, 30, tzinfo=timezone.utc)
+            self.assertEqual(refresh.races_to_forecast(dist, 2027, late), [])
+
+    def test_forecast_is_rewritten_only_after_a_new_practice_session(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "f.json"
+            self.assertTrue(refresh.needs_forecast(output, {"sessions_run": []}))
+            output.write_text(json.dumps({"practice_status": {"sessions_run": ["Practice 1"]}}))
+            self.assertFalse(refresh.needs_forecast(output, {"sessions_run": ["Practice 1"]}))
+            self.assertTrue(refresh.needs_forecast(output, {"sessions_run": ["Practice 1", "Practice 2"]}))
 
 
 class Seasons(unittest.TestCase):
